@@ -18,16 +18,6 @@ $$
 
 Comparing the coefficients of $X$ gives Harder’s congruence for Hecke eigenvalues (Corollary 1.2).
 
-## Lean collaboration
-
-[Weijia Wang’s queue](Lean/tasks/W.tsv) · [Hao Zhang’s queue](Lean/tasks/Z.tsv) · [Queue tool](Lean/queue.py) · [Task branches](https://github.com/asbalatica/harder-proof/branches) · [Pull requests](https://github.com/asbalatica/harder-proof/pulls)
-
-Each task has one owner and one branch. The two tables define a single dependency graph. A prerequisite counts as complete when its pull request has merged into `main` and its entry files are present. The tables describe planned work.
-
-From a fresh clone, use Python 3.10 or later, Git and the GitHub CLI signed in as the task owner. Run `python Lean/queue.py status` to see available work. Run `python Lean/queue.py claim` to reserve one ready task and create a separate working directory. Use `graph W33` for the dependencies of the final theorem or `resume Z01` to locate a previous checkout, with the same command prefix.
-
-In the task checkout, `python Lean/queue.py submit Z01 --note "Public summary of the proof and checks"` uploads only that task’s files and opens a draft pull request. Substitute the claimed ID and actual summary. Reuse the branch until review is complete. Keep review and merging separate from submission.
-
 ## Upstream results
 
 1. **constantterm** · [Langlands reciprocity for general linear groups over number fields](https://github.com/constantterm/gln/blob/9924a353b78b2920c20fdf585ae0e302d6206451/Challenge.lean#L37661-L37662). We use the statement of `galois_to_automorphic` to attach cuspidal automorphic representations to irreducible Galois representations and identify their local parameters.

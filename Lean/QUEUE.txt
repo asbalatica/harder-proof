@@ -1,0 +1,51 @@
+Harder Lean task queue
+
+Run commands at the repository root using Python 3.10+, Git and the GitHub CLI.
+Use your own GitHub account. Only the assigned author with write access can
+claim a task or submit work through this tool.
+
+Lean/tasks/W.tsv    Weijia Wang   (asbalatica)
+Lean/tasks/Z.tsv    Hao Zhang     (zhanghaozha)
+
+The two tables form one dependency graph. Each row gives a task ID, owner,
+paper items, prerequisites, goal and entry files relative to Lean/.
+A dash in the prerequisites column means there are no prerequisites.
+
+Inspect
+  python Lean/setup.py --check
+  python Lean/queue.py check
+  python Lean/queue.py graph
+  python Lean/queue.py graph W33
+  python Lean/queue.py status
+  python Lean/queue.py status Z01
+
+The first four commands work offline. Graph prints Mermaid for the whole graph
+or for one task and its immediate neighbours. Status reads the branches and
+pull requests on GitHub. DONE requires a merged PR into main, the expected
+entry files and completed dependencies. Proof review remains a separate step.
+
+Claim or continue
+  python Lean/queue.py claim
+  python Lean/queue.py resume Z01
+
+Claim chooses the first READY task for your account. To request a particular
+ready task, append its ID to claim. A successful reservation creates a single
+remote branch such as lean/Z01. Use the worktree printed by the tool.
+Use resume only for your own existing task. Never start a second copy.
+If a request times out or fails, refresh status before retrying.
+
+Set up the Lean project in the task worktree
+  python Lean/setup.py --install
+  python Lean/setup.py --verify
+
+Install provisions the pinned toolchain and downloads the mathlib cache.
+Verify checks an existing installation. Both commands run Lean and Lake.
+Open Lean/ in the editor. Keep the committed toolchain and manifest intact.
+
+Submit from the task worktree root
+  python Lean/queue.py submit Z01 --note "Describe the proof and checks performed"
+
+Replace Z01 and the public summary with your actual task and results. Review
+all changes first. The tool commits task files, pushes the task branch and
+opens a draft PR or updates the same branch. Use --partial for unfinished
+drafts. Confirm the PR head and base. Review and merge separately.
