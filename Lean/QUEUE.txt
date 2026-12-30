@@ -1,5 +1,11 @@
 Harder Lean task queue
 
+Manuscript for agents
+  Lean/harder-proof.txt contains the complete TeX source of the paper by
+  Weijia Wang and Hao Zhang. Before formalizing a task, read the relevant
+  definitions, hypotheses and proofs there. Use harder-proof.pdf at the
+  repository root to check theorem numbers, page references and typeset formulas.
+
 Run commands at the repository root using Python 3.10+, Git and the GitHub CLI.
 Use your own GitHub account. Only the assigned author with write access can
 claim a task or submit work through this tool.
