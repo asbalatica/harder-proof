@@ -8,7 +8,7 @@ We prove **Harder’s conjecture in level one**, assuming the two [upstream resu
 
 Let $k\ge 3$ and let $j\ge 2$ be even. Let $f$ be a primitive elliptic cusp form of level one and weight $2k+j-2$. Suppose that a prime ideal $\mathfrak p$ of $\mathbb Q(f)$ lies above a rational prime $p>2k+j-2$ and divides the algebraic critical value $L^{\mathrm{alg}}(k+j,f)$, with periods as in §1.1.
 
-Then there is a degree-two Siegel cusp eigenform $F$ of level one and weight $\mathrm{det}^{k}\,\mathrm{Sym}^{j}$. For some prime ideal $\mathfrak P$ of $\mathbb Q(f)\mathbb Q(F)$ above $\mathfrak p$, the following congruence holds for every prime $\ell$, including $p$.
+Then there is a degree-two Siegel cusp eigenform $F$ of level one and weight $\mathrm{det}^{k}\mathrm{Sym}^{j}$. For some prime ideal $\mathfrak P$ of $\mathbb Q(f)\mathbb Q(F)$ above $\mathfrak p$, the following congruence holds for every prime $\ell$, including $p$.
 
 $$
 L_\ell(X,F,\mathrm{Spin})
