@@ -1,0 +1,37 @@
+id	owner	parts	requires	goal	files_in_Lean
+Z01	zhanghaozha	Projection	-	完备幂级数环、齐次商和局部化的逐权投影	Harder/Algebra/WeightProjection.lean
+Z02	zhanghaozha	Weights,Conventions	W01	权范围、对偶扭转与剩余表示规范	Harder/Core/Weights.lean,Harder/Core/Conventions.lean
+Z03	zhanghaozha	Graded	Z01	逐权 Čech、Koszul 与有限自由判据	Harder/Algebra/CechWeight.lean
+Z04	zhanghaozha	G	Z02	几何互反、局部相容与单尖成员	Harder/Upstream/GLn.lean
+Z05	zhanghaozha	Q	W01	有限商上的联合选素和指定代表	Harder/Galois/ChoosePrimes.lean
+Z06	zhanghaozha	D	W06	短格、辛提升与逐权障碍理论	Harder/Deform/Short.lean
+Z07	zhanghaozha	H	W01	正规化诱导、正平移和 Jacquet 等变	Harder/Hecke/Local.lean
+Z08	zhanghaozha	T	W01	Pink 迹域、连续导数与投影	Harder/Arc/TraceField.lean
+Z09	zhanghaozha	O	Z01,Z02	环面闭轨道、非约化支撑与表示重构	Harder/Torus/Detect.lean
+Z10	zhanghaozha	3.1	Z01,Z06	变形切片、块检测与不变量有限判据	Harder/Deform/Slice.lean
+Z11	zhanghaozha	3.2	Z06	统一分歧界与虚阿贝尔像有限性	Harder/Deform/Ramification.lean
+Z12	zhanghaozha	3.3,3.4	Z05,Z07	一致 Hecke 界和固定精度的变迹检测	Harder/Hecke/Vandermonde.lean,Harder/Hecke/ArcBound.lean
+Z13	zhanghaozha	4.1,4.2	Z08	伴随导数分类及联合核开格	Harder/Arc/ContinuousDerivation.lean,Harder/Arc/OpenValues.lean
+Z14	zhanghaozha	4.4	Z06,Z08	固定惯性特征的解析方程与逆损失	Harder/Arc/Chart.lean
+Z15	zhanghaozha	5.1	W06	严格杯积转置和对偶提升	Harder/Arc/CupLift.lean
+Z16	zhanghaozha	5.2	Z14,Z15	双数缩放、整性界与混合交叉项	Harder/Arc/Cross.lean
+Z17	zhanghaozha	J	Z05,Z13,Z16	三类辅助点与非奇异雅可比	Harder/Arc/Jets.lean
+Z18	zhanghaozha	4.3	Z12,Z17	缩放、混合特征提升和精度迭代	Harder/Arc/Lift.lean
+Z19	zhanghaozha	A	Z04,Z18	单群情形的正则环面与弧排除	Harder/Arc/SimpleCase.lean
+Z20	zhanghaozha	6.1,6.2	Z11	辛像分类、二次自扭和对称立方	Harder/Image/Classification.lean,Harder/Image/Irred.lean
+Z21	zhanghaozha	6.3	Z06	外平面的普通伪变形与有限表	Harder/Deform/OuterPlane.lean
+Z22	zhanghaozha	6.4	Z10,Z19,Z20,Z21	绝对不可约中块的变形不变量有限性	Harder/Deform/IrredFinite.lean
+Z23	zhanghaozha	6.8	Z03,Z22	权一模与中块环的有限自由	Harder/Irred/WeightOne.lean
+Z24	zhanghaozha	6.9	Z09,Z23	支撑点、奇微分与行列式零化	Harder/Irred/Support.lean
+Z25	zhanghaozha	Z	W11,W28,Z24	温和层极限和混合方向的完美配对	Harder/Irred/Limit.lean
+Z26	zhanghaozha	6.7	W27,Z25	温和范数与双参数反证	Harder/Irred/TameRank.lean
+Z27	zhanghaozha	7.1	Z11,Z19,Z21	全部二维子商的常迹分类	Harder/Split/PlaneConst.lean
+Z28	zhanghaozha	7.2	Z13	成对迹域、双模导数与混合消失	Harder/Split/PairPink.lean
+Z29	zhanghaozha	I	Z04,Z18,Z21,Z28	实虚二次诱导的局部条件与弧排除	Harder/Split/Induced.lean
+Z30	zhanghaozha	7.3	Z20,Z27,Z29	倍图变迹与四特征环的有限性	Harder/Split/Finite.lean
+Z31	zhanghaozha	8.2	Z03,Z30	圆盘支撑、权 3e1+e2 自由与非零性	Harder/Split/Weight31.lean
+Z32	zhanghaozha	8.4	W29,W30,Z09,Z31	一般权下排除真分解并构造不可约点	Harder/Split/IrredPoint.lean
+Z33	zhanghaozha	9.1	W07,Z20,Z27	间隔一普通局部图、障碍和全局有限性	Harder/Wall/Ordinary.lean
+Z34	zhanghaozha	9.2	W11,W28,Z09,Z31,Z33	权 2e1 的边映射、自由性与饱和性	Harder/Wall/Saturated.lean
+Z35	zhanghaozha	9.3	W12,W30,W31,Z34	支撑特化与内尖平面的增长率矛盾	Harder/Wall/NoInner.lean
+Z36	zhanghaozha	9.4	W13,W22,W29,Z35	非约化邻域、混合方阵与长度上界	Harder/Wall/Bound.lean

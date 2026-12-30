@@ -1,0 +1,34 @@
+id	owner	parts	requires	goal	files_in_Lean
+W01	asbalatica	Boot,Spin	-	工程基线与 spin 多项式的整系数运算	lakefile.toml,lean-toolchain,Harder/Core/Spin.lean
+W02	asbalatica	2.4	-	带符号子式、分次核与群环增广	Harder/Algebra/SignedMinors.lean
+W03	asbalatica	Target	Z02	临界值、公共剩余域与主定理见证	Harder/Core/Target.lean
+W04	asbalatica	B	W01	阿贝尔簇 BSD 的秩零接口与首项	Harder/Upstream/BSD.lean
+W05	asbalatica	C0	W01	连续上链、完美复形与导出基变换	Harder/Cohomology/Continuous.lean
+W06	asbalatica	C	W05,Z02	局部和整体对偶、Selmer 条件变更与维数	Harder/Cohomology/Selmer.lean
+W07	asbalatica	U	W06	圆分类群塔、μ 不变量与 Bernoulli 特征商	Harder/Cyclotomic/ClassGroups.lean
+W08	asbalatica	M	Z02	矩映射及全体 Hecke 算子相容性	Harder/Moment/Core.lean
+W09	asbalatica	L	W03,Z06	整周期的交格、像格与顶层滤过	Harder/Period/Integral.lean
+W10	asbalatica	S	Z06	短扩张和剩余有限 Selmer 类的双向比较	Harder/Selmer/Torsion.lean
+W11	asbalatica	K	W09	Kato 临界特化、整行列式与长度公式	Harder/Det/Specialise.lean
+W12	asbalatica	F	W03,Z04,Z05,Z07	辛型判据、全纯包与附随表示	Harder/Transfer/Packet.lean
+W13	asbalatica	P	W03,Z06	补齐 p 处同余和收缩素理想	Harder/Transfer/AtP.lean
+W14	asbalatica	2.1	W04,W11	由 BSD、局部对偶与格指数得到整生成元	Harder/Det/BSDLine.lean
+W15	asbalatica	2.5	W06,Z05	严格对偶类与温和 Bockstein 矩阵	Harder/Det/Bockstein.lean
+W16	asbalatica	2.6	W02,W15	极小模型、整 Euler 系统与垂直整性	Harder/Det/Vertical.lean
+W17	asbalatica	2.2	W07,W11,W16	水平与垂直高一素的整性及正规下降	Harder/Det/Integral.lean
+W18	asbalatica	2.3	W14,W17	本原扭转全体非消失与权二乘积消去	Harder/Det/WeightTwo.lean
+W19	asbalatica	2.3.2	W08,W16	共同满层的消平、核限制和矩交换	Harder/Moment/Smoothing.lean
+W20	asbalatica	2.7	W10,W18,W19	不可约分支的权二提升、重数一与短类	Harder/Det/IrredBK.lean
+W21	asbalatica	10.1	W07,W08,Z06	Eisenstein 分支的非单位条件和开、抛物特化	Harder/Eisenstein/Moment.lean
+W22	asbalatica	10.2	W09,W21	确定负号特征线、非裂格与共同周期	Harder/Eisenstein/Lattice.lean
+W23	asbalatica	10.3	W22	偶数权的 Bernoulli 二择一与严格提升	Harder/Eisenstein/Even.lean
+W24	asbalatica	10.4,10.5	W19,W21	边界偶化、垂直拟同构与 ζ 映射比较	Harder/Eisenstein/Vertical.lean,Harder/Eisenstein/Zeta.lean
+W25	asbalatica	10.6	W18,W22,W24	整行列式换格、乘积与奇数权长度等式	Harder/Eisenstein/Odd.lean
+W26	asbalatica	6.5,Y	Z05,Z06	球面泛性、边界排除及中块幂等元	Harder/Level/GenericPrime.lean,Harder/Level/Boundary.lean
+W27	asbalatica	6.6	W12,W13,W26	指定局部化存活、逐点降层与内上同调	Harder/Level/Remove.lean
+W28	asbalatica	6.10	W06	有理紧像的上同调消失及联合核张满	Harder/Irred/RationalSpan.lean
+W29	asbalatica	8.1	W28,Z04,Z05	Rankin 类、端点插值和混合 Selmer 消失	Harder/Split/Rankin.lean
+W30	asbalatica	8.3	W11,W28,Z04,Z21	伴随消失与两种一般权条件	Harder/Split/GenericWeights.lean
+W31	asbalatica	8.5	Z02,Z07	普通尖族的恒等图、严格扩张与经典极限	Harder/Family/Ordinary.lean
+W32	asbalatica	9.5,9.6	Z36	普通局部修正、对偶不变量与严格长度反证	Harder/Wall/Correction.lean,Harder/Wall/Conclude.lean
+W33	asbalatica	6.11,8.6,1.1,1.2,Export	W20,W23,W25,W32,Z26,Z32	合并四个分支、验证主定理并抽取迹同余	Harder/Irred/Conclude.lean,Harder/Split/Conclude.lean,Harder/Main/Harder.lean,Harder/Main/Trace.lean,Harder.lean
