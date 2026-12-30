@@ -1,5 +1,5 @@
 id	owner	parts	requires	goal	files_in_Lean
-W01	asbalatica	Boot,Spin	-	工程基线与 spin 多项式的整系数运算	lakefile.toml,lean-toolchain,Harder/Core/Spin.lean
+W01	asbalatica	Boot,Spin	-	系数环、赋值换基与 spin 多项式约化	Harder/Core/Coefficients.lean,Harder/Core/Spin.lean
 W02	asbalatica	2.4	-	带符号子式、分次核与群环增广	Harder/Algebra/SignedMinors.lean
 W03	asbalatica	Target	Z02	临界值、公共剩余域与主定理见证	Harder/Core/Target.lean
 W04	asbalatica	B	W01	阿贝尔簇 BSD 的秩零接口与首项	Harder/Upstream/BSD.lean

@@ -21,7 +21,8 @@ URL = "https://github.com/" + REPO
 OWNERS = {"W": "asbalatica", "Z": "zhanghaozha"}
 BASE = "main"
 BR = "lean/"
-META = ["Lean/queue.py"] + [f"Lean/tasks/{s}.tsv" for s in OWNERS]
+META = ["Lean/queue.py", "Lean/setup.py", "Lean/lean-toolchain",
+        "Lean/lakefile.toml", "Lean/lake-manifest.json"] + [f"Lean/tasks/{s}.tsv" for s in OWNERS]
 
 
 def require(ok, message):
@@ -65,8 +66,7 @@ def catalog():
                 row["deps"] = [] if row["requires"] == "-" else row["requires"].split(",")
                 row["paths"] = ["Lean/" + p for p in row["files_in_Lean"].split(",")]
                 for p in row["paths"]:
-                    require(p in ("Lean/lakefile.toml", "Lean/lean-toolchain") or
-                            re.fullmatch(r"Lean/Harder(?:/[A-Za-z][A-Za-z0-9_]*)*\.lean", p),
+                    require(re.fullmatch(r"Lean/Harder(?:/[A-Za-z][A-Za-z0-9_]*)*\.lean", p),
                             f"Unexpected path {p}")
                     x = p.casefold()
                     require(x not in used and not any(
