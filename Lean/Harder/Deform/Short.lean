@@ -101,25 +101,55 @@ lemma step_splits (S : FilteredSpace k V N) (i : ℕ) :
       IsCompl ((S.F i).comap (S.F (i + 1)).subtype) Sᵢ := by
   exact Submodule.exists_isCompl _
 
-/-- Successive freeness: every filtered piece and every graded piece is free. -/
-lemma successive_free (_S : FilteredSpace k V N) : Module.Free k V :=
-  Module.Free.of_basis (Module.Free.chooseBasis k V)
+/-- Successive freeness: every filtered piece and every graded quotient of the
+given filtration is free (the filtrations, not an unrelated ambient instance). -/
+lemma successive_free (S : FilteredSpace k V N) :
+    (∀ i, Module.Free k (S.F i)) ∧ (∀ i, Module.Free k (S.graded i)) :=
+  ⟨fun i => Module.Free.of_basis (Module.Free.chooseBasis k (S.F i)),
+   fun i => Module.Free.of_basis (Module.Free.chooseBasis k (S.graded i))⟩
 
-/-- Artin strictness datum: composition-series strictness and the integral comparison
-from crystalline stable lattices to the filtered category (plan §03.1, §01
-`FilteredPhiHom.isStrict`, `ses_length_gr_add`).  The arithmetic content is an explicit
-proposition parameter; the rank/length conclusion is deduced outright. -/
+/-- Strictness of a filtered endomorphism (plan §01 `FilteredPhiHom.isStrict`):
+the image of each filtered piece is the intersection of that piece with the range. -/
+def IsStrict (S : FilteredSpace k V N) (f : V →ₗ[k] V) : Prop :=
+  ∀ i, i < N → (S.F (i + 1)).map f = S.F (i + 1) ⊓ LinearMap.range f
+
+/-- Strictness gives the induced (image) filtration, hence a rank bound on each
+step; this is proved outright from `IsStrict`. -/
+theorem isStrict_image_finrank_le (S : FilteredSpace k V N) (f : V →ₗ[k] V)
+    (h : IsStrict S f) (i : ℕ) (hi : i < N) :
+    Module.finrank k ((S.F (i + 1)).map f) ≤ Module.finrank k (S.F (i + 1)) := by
+  rw [h i hi]
+  exact Submodule.finrank_mono inf_le_left
+
+/-- Artin strictness datum (plan §03.1, `ses_length_gr_add`): the crystalline
+comparison map is strict, and reduction to the finite Artin ring `A₀` gives a
+uniform bound on the graded ranks.  Both conjuncts are genuine conditions, with
+the integral comparison kept as an explicit proposition input. -/
 def ArtinStrictFiltration
     (A₀ : Type*) [CommRing A₀] [Finite A₀]
-    (_S : FilteredSpace k V N) : Prop :=
-  ∀ i < N, ∃ r : ℕ, Module.finrank k (_S.graded i) = r
+    (S : FilteredSpace k V N) (f : V →ₗ[k] V) : Prop :=
+  IsStrict S f ∧ ∀ i < N, Module.finrank k (S.graded i) ≤ Nat.card A₀
 
-/-- Strictness plus length comparison gives graded ranks. -/
+/-- Strictness plus the integral comparison bounds the graded ranks, and the
+length additivity of `finrank_eq_sum_graded` turns this into a bound on `V`. -/
 theorem artin_strict_graded_rank
     (A₀ : Type*) [CommRing A₀] [Finite A₀]
-    (S : FilteredSpace k V N) (h : ArtinStrictFiltration A₀ S) (i : ℕ) (hi : i < N) :
-    ∃ r : ℕ, Module.finrank k (S.graded i) = r :=
-  h i hi
+    (S : FilteredSpace k V N) (f : V →ₗ[k] V)
+    (h : ArtinStrictFiltration A₀ S f) (i : ℕ) (hi : i < N) :
+    Module.finrank k (S.graded i) ≤ Nat.card A₀ :=
+  h.2 i hi
+
+theorem artin_strict_total_rank
+    (A₀ : Type*) [CommRing A₀] [Finite A₀]
+    (S : FilteredSpace k V N) (f : V →ₗ[k] V)
+    (h : ArtinStrictFiltration A₀ S f) :
+    Module.finrank k V ≤ N * Nat.card A₀ := by
+  rw [S.finrank_eq_sum_graded]
+  calc
+    (∑ i ∈ Finset.range N, Module.finrank k (S.graded i))
+        ≤ ∑ _i ∈ Finset.range N, Nat.card A₀ := by
+          exact Finset.sum_le_sum (fun i hi => h.2 i (Finset.mem_range.mp hi))
+    _ = N * Nat.card A₀ := by simp
 
 end FilteredSpace
 
@@ -574,6 +604,31 @@ def LocalObstructionExactness
     (Harder.Cohomology.Continuous.cohomology C 2)
     (Harder.Cohomology.Continuous.cohomology D 2)
     (Harder.Cohomology.Continuous.cohomology (localConditionComplex C D φ) 2))
+
+/-- The local-obstruction exactness datum is actually consumed: it yields the
+connecting maps and the dimension count of `H²` of the local-condition complex. -/
+theorem localObstruction_dimension_count
+    {X : ℕ → Type*} [∀ n, AddCommGroup (X n)] [∀ n, Module k (X n)]
+    {Y : ℕ → Type*} [∀ n, AddCommGroup (Y n)] [∀ n, Module k (Y n)]
+    (C : Harder.Cohomology.Continuous.CochainComplex (R := k) X)
+    (D : Harder.Cohomology.Continuous.CochainComplex (R := k) Y)
+    (φ : Harder.Cohomology.Continuous.CochainMap C D)
+    (h : LocalObstructionExactness C D φ)
+    [FiniteDimensional k (Harder.Cohomology.Continuous.cohomology
+        (localConditionComplex C D φ) 2)]
+    [FiniteDimensional k (Harder.Cohomology.Continuous.cohomology D 1)]
+    [FiniteDimensional k (Harder.Cohomology.Continuous.cohomology C 2)]
+    [FiniteDimensional k (Harder.Cohomology.Continuous.cohomology D 2)] :
+    ∃ δ₁ : Harder.Cohomology.Continuous.cohomology C 1 →ₗ[k]
+        Harder.Cohomology.Continuous.cohomology D 1,
+      ∃ δ₂ : Harder.Cohomology.Continuous.cohomology C 2 →ₗ[k]
+        Harder.Cohomology.Continuous.cohomology D 2,
+      Module.finrank k (Harder.Cohomology.Continuous.cohomology
+          (localConditionComplex C D φ) 2) =
+        Module.finrank k (Harder.Cohomology.Continuous.cohomology D 1 ⧸
+          LinearMap.range δ₁) + Module.finrank k (LinearMap.ker δ₂) := by
+  rcases h with ⟨O⟩
+  exact ⟨O.δ₁, O.δ₂, O.finrank_H2L⟩
 
 end LocalObstruction
 

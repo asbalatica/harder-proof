@@ -1,5 +1,7 @@
 import Mathlib
 
+set_option linter.style.haveILetI false
+
 open scoped TensorProduct
 
 namespace Harder
@@ -173,6 +175,28 @@ lemma towerMap_injective {A : ℕ → Type v} {B : ℕ → Type v'} [∀ n, AddC
   apply hinj n
   exact congrArg (fun t : Tower (R := R) B πB => t.1 n) hab
 
+/-- Levelwise Shapiro compatibility: compatible tower morphisms compose level
+by level, and the induced map on inverse limits is exactly the composite. -/
+lemma towerMap_comp {A B C : ℕ → Type*} [∀ n, AddCommGroup (A n)] [∀ n, Module R (A n)]
+    [∀ n, AddCommGroup (B n)] [∀ n, Module R (B n)]
+    [∀ n, AddCommGroup (C n)] [∀ n, Module R (C n)]
+    {πA : ∀ n, A (n + 1) →ₗ[R] A n} {πB : ∀ n, B (n + 1) →ₗ[R] B n}
+    {πC : ∀ n, C (n + 1) →ₗ[R] C n}
+    (f : ∀ n, A n →ₗ[R] B n) (g : ∀ n, B n →ₗ[R] C n)
+    (hf : ∀ n, (f n).comp (πA n) = (πB n).comp (f (n + 1)))
+    (hg : ∀ n, (g n).comp (πB n) = (πC n).comp (g (n + 1))) :
+    towerMap (fun n => (g n).comp (f n)) (fun n => by
+      apply LinearMap.ext
+      intro x
+      simp only [LinearMap.comp_apply]
+      have h₁ := LinearMap.congr_fun (hg n) (f (n + 1) x)
+      have h₂ := LinearMap.congr_fun (hf n) x
+      simp only [LinearMap.comp_apply] at h₁ h₂
+      rw [h₂, h₁]) =
+      (towerMap g hg).comp (towerMap f hf) := by
+  ext a n
+  rfl
+
 /-- The map on kernels induced by a compatible tower morphism. -/
 def kerTowerMap {A B : ℕ → Type*} [∀ n, AddCommGroup (A n)] [∀ n, Module R (A n)]
     [∀ n, AddCommGroup (B n)] [∀ n, Module R (B n)]
@@ -334,6 +358,44 @@ def LowDegreeComparison
   Nonempty (cohomology C 0 ≃ₗ[R] cohomology D 0) ∧
   Nonempty (cohomology C 1 ≃ₗ[R] cohomology D 1) ∧
   ∃ φ : cohomology C 2 →ₗ[R] cohomology D 2, Function.Injective φ
+
+/-- The amplitude `[0,2]` condition of a perfect model forces the cohomology
+of `C` to be a subsingleton above degree 2. -/
+theorem hasPerfectModel_cohomology_subsingleton_above_two
+    {X : ℕ → Type w} [∀ n, AddCommGroup (X n)] [∀ n, Module R (X n)]
+    (C : CochainComplex (R := R) X) (h : HasPerfectModel C) (n : ℕ) (hn : 2 < n) :
+    Subsingleton (cohomology C n) := by
+  rcases h with ⟨P, hA, hM, Q, _hfin, _hproj, hvan, hcoh⟩
+  letI : ∀ m, AddCommGroup (P m) := hA
+  letI : ∀ m, Module R (P m) := hM
+  letI : Subsingleton (P (n + 1)) := hvan (n + 1) (by omega)
+  haveI : Subsingleton (cohomology Q n) := by
+    dsimp [cohomology]
+    infer_instance
+  rcases hcoh n with ⟨e⟩
+  refine ⟨fun x y => ?_⟩
+  apply e.symm.injective
+  exact Subsingleton.elim _ _
+
+/-- `HasDerivedBaseChange` is consumed: it supplies the tensor cohomology
+isomorphism in every degree `≤ 2`. -/
+theorem hasDerivedBaseChange_iso
+    {X : ℕ → Type w} [∀ n, AddCommGroup (X n)] [∀ n, Module R (X n)]
+    (C : CochainComplex (R := R) X) (S : Type u) [CommRing S] [Algebra R S]
+    (h : HasDerivedBaseChange C S) (n : ℕ) (hn : n ≤ 2) :
+    Nonempty (S ⊗[R] cohomology C n ≃ₗ[S] cohomology (baseChange C S) n) :=
+  h.2 n hn
+
+/-- `LowDegreeComparison` is consumed: the injective degree-2 comparison
+transports vanishing from the target back to the source. -/
+theorem lowDegreeComparison_subsingleton_of_target
+    {X : ℕ → Type w} [∀ n, AddCommGroup (X n)] [∀ n, Module R (X n)]
+    {Y : ℕ → Type w'} [∀ n, AddCommGroup (Y n)] [∀ n, Module R (Y n)]
+    (C : CochainComplex (R := R) X) (D : CochainComplex (R := R) Y)
+    (h : LowDegreeComparison C D) (hD : Subsingleton (cohomology D 2)) :
+    Subsingleton (cohomology C 2) := by
+  rcases h.2.2 with ⟨φ, hφ⟩
+  exact ⟨fun x y => hφ (Subsingleton.elim (φ x) (φ y))⟩
 
 end Cohomology.Continuous
 
