@@ -22,59 +22,68 @@ namespace Harder
 
 section Residue
 
-variable {Kf KF L : Type*} [Field Kf] [Field KF] [Field L]
-  (ιf : Kf →+* L) (ιF : KF →+* L)
+variable {A O : Type*} [CommRing A] [CommRing O] (ι : A →+* O)
 
-/-- 系数合成域 `L` 中素理想 `P` 向系数域 `Kf` 收缩后的剩余域，自然嵌入
-公共剩余域 `L ⧸ P`；收缩理想的定义保证商映射良定。 -/
-def residueContraction (P : Ideal L) : Kf ⧸ P.comap ιf →+* L ⧸ P :=
-  Ideal.Quotient.lift (P.comap ιf) ((Ideal.Quotient.mk P).comp ιf) (by
+/-- 合成整环 `O` 中素理想 `P` 向系数环 `A` 收缩后的剩余域 `A ⧸ P.comap ι`
+自然嵌入公共剩余域 `O ⧸ P`；收缩理想的定义保证商映射良定。 -/
+def residueContraction (P : Ideal O) : A ⧸ P.comap ι →+* O ⧸ P :=
+  Ideal.Quotient.lift (P.comap ι) ((Ideal.Quotient.mk P).comp ι) (by
     intro x hx
     exact Ideal.Quotient.eq_zero_iff_mem.mpr hx)
 
-@[simp] theorem residueContraction_mk (P : Ideal L) (x : Kf) :
-    residueContraction ιf P (Ideal.Quotient.mk (P.comap ιf) x) =
-      Ideal.Quotient.mk P (ιf x) := rfl
+@[simp] theorem residueContraction_mk (P : Ideal O) (x : A) :
+    residueContraction ι P (Ideal.Quotient.mk (P.comap ι) x) =
+      Ideal.Quotient.mk P (ι x) := rfl
 
-/-- 在域 `L` 中真素理想必为零理想，故收缩嵌入为单射；`Kf` 与 `KF` 的剩余域
-可同时视为公共剩余域 `L ⧸ P` 的子环，且收缩相容。 -/
-theorem residueContraction_injective (P : Ideal L) (hP : P.IsPrime) :
-    Function.Injective (residueContraction ιf P) := by
-  have hPbot : P = ⊥ := by
-    rcases Ideal.eq_bot_or_top P with h | h
-    · exact h
-    · exact (hP.ne_top h).elim
+/-- 收缩嵌入是单射。证明只用商映射的核计算与 `Ideal.mem_comap`，不依赖
+「域中素理想必为 ⊥」，因此公共剩余域 `O ⧸ P` 保持非平凡。 -/
+theorem residueContraction_injective (P : Ideal O) :
+    Function.Injective (residueContraction ι P) := by
   intro y₁ y₂ h
   obtain ⟨x₁, rfl⟩ := Ideal.Quotient.mk_surjective y₁
   obtain ⟨x₂, rfl⟩ := Ideal.Quotient.mk_surjective y₂
   simp only [residueContraction_mk] at h
-  rw [Ideal.Quotient.mk_eq_mk_iff_sub_mem, hPbot, Ideal.mem_bot] at h
-  rw [Ideal.Quotient.mk_eq_mk_iff_sub_mem, Ideal.mem_comap, hPbot, Ideal.mem_bot]
-  simpa using h
+  rw [Ideal.Quotient.mk_eq_mk_iff_sub_mem] at h
+  rw [Ideal.Quotient.mk_eq_mk_iff_sub_mem, Ideal.mem_comap]
+  simpa only [map_sub] using h
 
-/-- 两个系数域经收缩进入同一公共剩余域时的相容性：同一个 `P` 上
-`Kf` 与 `KF` 的像由同一商映射给出。 -/
-theorem residueContraction_compatible (P : Ideal L) (x : Kf) (y : KF) :
-    residueContraction ιf P (Ideal.Quotient.mk (P.comap ιf) x) =
-      residueContraction ιF P (Ideal.Quotient.mk (P.comap ιF) y) ↔
-      Ideal.Quotient.mk P (ιf x) = Ideal.Quotient.mk P (ιF y) := by
+end Residue
+
+/-- 两个系数环经收缩进入同一公共剩余域时的相容性：同一个 `P` 上
+`A` 与 `A'` 的像由同一商映射给出。 -/
+theorem residueContraction_compatible {A A' O : Type*}
+    [CommRing A] [CommRing A'] [CommRing O]
+    (ι₁ : A →+* O) (ι₂ : A' →+* O) (P : Ideal O) (x : A) (y : A') :
+    residueContraction ι₁ P (Ideal.Quotient.mk (P.comap ι₁) x) =
+      residueContraction ι₂ P (Ideal.Quotient.mk (P.comap ι₂) y) ↔
+      Ideal.Quotient.mk P (ι₁ x) = Ideal.Quotient.mk P (ι₂ y) := by
   simp
 
-/-- 系数合成数据：系数域 `Kf`、`KF` 到合成域 `L` 的嵌入以及上方的素理想 `P`。 -/
-structure CompositumPrime (Kf KF L : Type*) [Field Kf] [Field KF] [Field L] where
-  ιf : Kf →+* L
-  ιF : KF →+* L
-  P : Ideal L
+/-- 系数合成数据（论文 §1.1、§1.4）：整数环层级的合成整环 `O` 上位于
+`𝔭 | p` 的素理想 `𝔓`，以及两侧系数域整数环 `Of`、`OF` 到 `O` 的映射。
+`𝔓` 不在域里取值，公共剩余域 `O ⧸ 𝔓` 是特征 `p` 的整域。 -/
+structure CompositumPrime (Of OF O : Type*)
+    [CommRing Of] [CommRing OF] [CommRing O] [IsDomain O] where
+  ιf : Of →+* O
+  ιF : OF →+* O
+  P : Ideal O
   hP : P.IsPrime
+  pf : Ideal Of
+  hpf : pf.IsPrime
+  pF : Ideal OF
+  hpF : pF.IsPrime
+  /-- `𝔓` 在两侧系数环上的收缩恰为给定素理想。 -/
+  comap_f : P.comap ιf = pf
+  comap_F : P.comap ιF = pF
   p : ℕ
   hp : p.Prime
-  /-- 公共剩余域的特征为下方有理素数 `p`。 -/
-  residue_char : (p : L ⧸ P) = 0
+  /-- `𝔭 | p`。 -/
+  p_mem_pf : (p : Of) ∈ pf
 
 namespace CompositumPrime
 
-variable {Kf KF L : Type*} [Field Kf] [Field KF] [Field L]
-  (C : CompositumPrime Kf KF L)
+variable {Of OF O : Type*} [CommRing Of] [CommRing OF] [CommRing O] [IsDomain O]
+  (C : CompositumPrime Of OF O)
 
 theorem comap_prime_f : (C.P.comap C.ιf).IsPrime := by
   letI : C.P.IsPrime := C.hP
@@ -85,18 +94,43 @@ theorem comap_prime_F : (C.P.comap C.ιF).IsPrime := by
 
 theorem contraction_injective_f :
     Function.Injective (residueContraction C.ιf C.P) :=
-  residueContraction_injective C.ιf C.P C.hP
+  residueContraction_injective C.ιf C.P
 
 theorem contraction_injective_F :
     Function.Injective (residueContraction C.ιF C.P) :=
-  residueContraction_injective C.ιF C.P C.hP
+  residueContraction_injective C.ιF C.P
 
-/-- 公共剩余域：合成域模 `P`，同时接收两侧系数域的收缩剩余域。 -/
-abbrev ResidueField := L ⧸ C.P
+/-- 公共剩余域：合成整环模 `𝔓`，同时接收两侧系数环的收缩剩余域。 -/
+abbrev ResidueField := O ⧸ C.P
+
+/-- 公共剩余域非平凡（由 `𝔓` 为真素理想，而非在域中取素理想）。 -/
+theorem residue_nontrivial : (0 : C.ResidueField) ≠ 1 := by
+  letI : C.P.IsPrime := C.hP
+  exact zero_ne_one
+
+/-- 公共剩余域是整域。 -/
+theorem residue_isDomain : IsDomain C.ResidueField := by
+  letI : C.P.IsPrime := C.hP
+  infer_instance
+
+/-- `𝔓` 位于 `p` 上方：由 `𝔭 | p` 与收缩关系推出 `(p : O) ∈ 𝔓`。 -/
+theorem p_mem_P : (C.p : O) ∈ C.P := by
+  have h : (C.p : Of) ∈ C.P.comap C.ιf := by
+    simpa [C.comap_f] using C.p_mem_pf
+  simpa using h
+
+/-- 公共剩余域的特征为 `p`：这是 `𝔭 | p` 的推论，不是额外假设。 -/
+theorem residue_char : (C.p : C.ResidueField) = 0 := by
+  exact Ideal.Quotient.eq_zero_iff_mem.mpr C.p_mem_P
+
+/-- 两侧收缩到同一公共剩余域的相容性。 -/
+theorem contraction_compatible (x : Of) (y : OF) :
+    residueContraction C.ιf C.P (Ideal.Quotient.mk (C.P.comap C.ιf) x) =
+      residueContraction C.ιF C.P (Ideal.Quotient.mk (C.P.comap C.ιF) y) ↔
+      Ideal.Quotient.mk C.P (C.ιf x) = Ideal.Quotient.mk C.P (C.ιF y) := by
+  simp
 
 end CompositumPrime
-
-end Residue
 
 /-! ## 2. 整周期生成元、临界值数据与单位换基 -/
 
@@ -176,8 +210,15 @@ structure CongruenceWitness (O κ Form : Type*) [CommRing O] [CommRing κ] where
   φ : O →+* κ
   form : Form
   c : ℕ → O
+  /-- 推论 1.2 的原始权范围 `(n, t)`，由 Z02 的 `WeightBounds` 给出。 -/
+  n : ℤ
+  t : ℤ
+  bounds : Harder.WeightBounds n t
   a : ℕ
   b : ℕ
+  /-- 四标号指数与权范围对齐，不再是与同余对象无关的独立自然数。 -/
+  ha : (a : ℤ) = Harder.WeightBounds.a n t
+  hb : (b : ℤ) = Harder.WeightBounds.b n t
   spin : ℕ → κ[X]
   p : ℕ
 
@@ -221,19 +262,64 @@ theorem coeff_one_eq (W : CongruenceWitness O κ Form) {ℓ : ℕ}
   Harder.isSpinLift_coeff_one W.φ (W.c ℓ) ((ℓ : O) ^ W.a)
     ((ℓ : O) ^ W.b) (W.spin ℓ) hℓ
 
-/-- 二次项系数：`2 ℓ^w + c ℓ (ℓ^a + ℓ^b)`，其中 `w = a + b`。 -/
-theorem coeff_two_eq (W : CongruenceWitness O κ Form) {ℓ w : ℕ}
-    (hw : W.a + W.b = w) (hℓ : W.SpinCongruent ℓ) :
+/-- 见证的指数为正（由权范围的 `a ≥ 1`、`b > 0` 推出）。 -/
+theorem a_pos (W : CongruenceWitness O κ Form) : 0 < W.a := by
+  have h := W.bounds.a_pos
+  rw [← W.ha] at h
+  omega
+
+theorem b_pos (W : CongruenceWitness O κ Form) : 0 < W.b := by
+  have h := W.bounds.b_pos
+  rw [← W.hb] at h
+  omega
+
+/-- 指数和 `w = a + b` 等于 `n - 1`（§06 推论 1.2），由权范围推出。 -/
+theorem exponent_sum (W : CongruenceWitness O κ Form) :
+    ((W.a + W.b : ℕ) : ℤ) = W.n - 1 := by
+  rw [Nat.cast_add, W.ha, W.hb, Harder.WeightBounds.a_add_b,
+    Harder.WeightBounds.w_eq_n_sub_one]
+
+/-- 四标号顺序 `a < b < w`。 -/
+theorem exponent_order (W : CongruenceWitness O κ Form) :
+    W.a < W.b ∧ W.b < W.a + W.b := by
+  constructor
+  · have h := W.bounds.a_lt_b
+    rw [← W.ha, ← W.hb] at h
+    exact_mod_cast h
+  · have h := W.bounds.b_lt_w
+    have hw := Harder.WeightBounds.a_add_b W.n W.t
+    rw [← W.hb] at h
+    have hsum : ((W.a + W.b : ℕ) : ℤ) = Harder.WeightBounds.w W.n W.t := by
+      rw [Nat.cast_add, W.ha, W.hb, hw]
+    have : (W.b : ℤ) < ((W.a + W.b : ℕ) : ℤ) := by simpa [hsum] using h
+    exact_mod_cast this
+
+/-- `p > n` 且权至少 12 时，一级尖形式最低权给出 `p ≥ 13`。 -/
+theorem p_ge_13 (W : CongruenceWitness O κ Form)
+    (hpn : W.n < (W.p : ℤ)) (hn : (12 : ℤ) ≤ W.n) :
+    (13 : ℤ) ≤ (W.p : ℤ) :=
+  Harder.prime_lower_bound_int (p := (W.p : ℤ)) (n := W.n) hpn hn
+
+/-- 二次项系数：`2 ℓ^w + c ℓ (ℓ^a + ℓ^b)`，其中 `w = a + b` 由见证的权数据确定。 -/
+theorem coeff_two_eq (W : CongruenceWitness O κ Form) {ℓ : ℕ}
+    (hℓ : W.SpinCongruent ℓ) :
     (W.spin ℓ).coeff 2 =
-      2 * W.φ ((ℓ : O) ^ w) +
+      2 * W.φ ((ℓ : O) ^ (W.a + W.b)) +
         W.φ (W.c ℓ) * (W.φ ((ℓ : O) ^ W.a) + W.φ ((ℓ : O) ^ W.b)) := by
   rw [Harder.isSpinLift_coeff W.φ (W.c ℓ) ((ℓ : O) ^ W.a)
     ((ℓ : O) ^ W.b) (W.spin ℓ) hℓ 2, Harder.targetPoly_coeff_two]
   simp only [map_add, map_mul, map_pow, map_ofNat]
-  have hpow : (W.φ (ℓ : O)) ^ W.a * (W.φ (ℓ : O)) ^ W.b =
-      (W.φ (ℓ : O)) ^ w := by
-    rw [← pow_add, hw]
-  rw [hpow]
+  rw [pow_add]
+
+/-- `p` 处的退化情形：剩余特征为 `p` 时 `u = v = 0`，一次项只剩负
+Hecke 特征值；与 W01 允许 `u = v = 0` 的 `targetPoly` 范围一致。 -/
+theorem coeff_one_at_p (W : CongruenceWitness O κ Form)
+    (hκ : W.φ (W.p : O) = 0) (hℓ : W.SpinCongruent W.p) :
+    (W.spin W.p).coeff 1 = -W.φ (W.c W.p) := by
+  rw [W.coeff_one_eq hℓ]
+  have ha0 : W.a ≠ 0 := Nat.ne_of_gt W.a_pos
+  have hb0 : W.b ≠ 0 := Nat.ne_of_gt W.b_pos
+  simp [map_pow, hκ, ha0, hb0]
 
 end CongruenceWitness
 
