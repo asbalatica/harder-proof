@@ -1,5 +1,14 @@
 Harder Lean task queue
 
+Standing merge authorization from Weijia Wang
+  Agents completing a claimed W or Z task have permission to mark their own
+  PR ready and merge it into main without asking either author again. This
+  applies to both authors' agents and to explicitly authorized delegates.
+  Once the task and checks are complete, carry out the merge and verify it.
+  Follow any later instruction to hold a PR or leave it as a draft.
+  This permission covers the assigned task only. Delegation still needs
+  separate authorization. See "Finish a completed task" below.
+
 Manuscript for agents
   Lean/harder-proof.txt contains the complete TeX source of the paper by
   Weijia Wang and Hao Zhang. Before formalizing a task, read the relevant
@@ -88,4 +97,34 @@ Submit from the task worktree root
 Replace Z01 and the public summary with your actual task and results. Review
 all changes first. The tool commits task files, pushes the task branch and
 opens a draft PR or updates the same branch. Use --partial for unfinished
-drafts. Confirm the PR head and base. Review and merge separately.
+drafts. The agent performs the following steps after submit.
+
+Finish a completed task
+  1. Verify the task's acceptance criteria, prerequisites, proof dependencies
+     and file scope. Run the applicable Lean checks on the exact commit you
+     intend to merge. Keep partial, unverified or unfinished work in draft.
+     Resolve missing proofs, new placeholders and unapproved assumptions first.
+  2. Replace NUMBER with the PR number, SHA with the full commit you checked
+     and Z01 with your task ID. Verify the PR is open, belongs to the current
+     operator, and goes from this repository's lean/ID branch to main.
+     The local commit, the remote branch and headRefOid must all equal SHA.
+
+     gh pr view NUMBER --repo asbalatica/harder-proof --json author,state,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName
+
+  3. If it is a draft, mark it ready. Resolve review requests for changes,
+     wait for required checks and satisfy any required reviews. When GitHub
+     requires no review, proceed without asking for an extra sign-off.
+
+     gh pr ready NUMBER --repo asbalatica/harder-proof
+     gh pr view NUMBER --repo asbalatica/harder-proof --json headRefOid,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup
+     gh pr merge NUMBER --repo asbalatica/harder-proof --merge --match-head-commit SHA
+
+     If the head changes, review and test the new commit before retrying.
+     Never bypass repository rules or use --admin. Fix blockers within your
+     task. If blocked externally, report the specific check or review needed.
+  4. Confirm MERGED, record the merge commit and verify DONE in the queue.
+     If the merge is pending, keep monitoring. If the PR merged but the task
+     is missing files or prerequisites, report the discrepancy.
+
+     gh pr view NUMBER --repo asbalatica/harder-proof --json url,state,mergedAt,mergeCommit
+     python Lean/queue.py status Z01
