@@ -144,6 +144,20 @@ lemma twistedDual_det_ratio {R : Type*} [Field R] {ι : Type*} [Fintype ι] [Dec
   rw [twistedDual_det, twistedDual_det, div_pow]
   field_simp [hc₂]
 
+/-- §03.1 的辛对合共轭形式 `r ↦ ω^w J⁻¹ (r⁻¹)ᵀ J`；把 `J` 显式作为参数，
+与 `twistedDual` 只在标准辛形式的取基下相等。 -/
+noncomputable def symplecticConj {R : Type*} [CommRing R]
+    {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (c : R) (J M : Matrix ι ι R) : Matrix ι ι R :=
+  c • (J⁻¹ * dualGeomFrob M * J)
+
+/-- 标准辛形式 `J = 1` 时共轭退化为 Z02 的带扭对偶。 -/
+lemma symplecticConj_one {R : Type*} [CommRing R]
+    {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (c : R) (M : Matrix ι ι R) :
+    symplecticConj (R := R) c (1 : Matrix ι ι R) M = twistedDual c M := by
+  simp [symplecticConj, twistedDual]
+
 /-- 四维辛相似条件：乘子 `μ` 与 `J` 的相容恒等式。 -/
 def IsSimilitude {R : Type*} [CommRing R] {ι : Type*} [Fintype ι] [DecidableEq ι]
     (J M : Matrix ι ι R) (μ : R) : Prop :=
@@ -223,12 +237,22 @@ structure ResidualData (R : Type*) [CommRing R] where
   /-- `T^∨(1)` 的扭标量与 `T^∨` 的扭标量分开记录。 -/
   twistDualOne : R
   twistDual : R
+  /-- 三块 `A ⊕ M^{ss} ⊕ B` 的 Frobenius 标量：外块 `ω^0, ω^w`，
+  中块 `ω^a, ω^b`（四标号 `(0,a,b,w)` 的同一组数据）。 -/
+  rootA : R
+  rootB : R
+  middleFst : R
+  middleSnd : R
+  rootA_eq : rootA = 1
+  rootB_eq : rootB = (multiplier : R)
+  /-- `a + b = w` 在行列式上的体现：外块行列式等于中块行列式。 -/
+  det_compat : rootA * rootB = middleFst * middleSnd
 
 namespace ResidualData
 
 /-- 由原始权范围和固定乘子构造共同数据（扭转标量先留为参数）。 -/
 def ofWeights {R : Type*} [CommRing R] {n t : ℤ} (h : Harder.WeightBounds n t)
-    (μ : Rˣ) (c₁ c₀ : R) : ResidualData R where
+    (μ : Rˣ) (c₁ c₀ : R) (hc : c₁ * c₀ = (μ : R)) : ResidualData R where
   n := n
   t := t
   bounds := h
@@ -239,6 +263,23 @@ def ofWeights {R : Type*} [CommRing R] {n t : ℤ} (h : Harder.WeightBounds n t)
   multiplier := μ
   twistDualOne := c₁
   twistDual := c₀
+  rootA := 1
+  rootB := (μ : R)
+  middleFst := c₁
+  middleSnd := c₀
+  rootA_eq := rfl
+  rootB_eq := rfl
+  det_compat := by rw [one_mul]; exact hc.symm
+
+/-- 三块的行列式相容给出中块行列式等于固定乘子 `ω^w`（消费三块数据）。 -/
+theorem middle_det_eq_multiplier {R : Type*} [CommRing R] (D : ResidualData R) :
+    D.middleFst * D.middleSnd = (D.multiplier : R) := by
+  rw [← D.det_compat, D.rootA_eq, D.rootB_eq, one_mul]
+
+/-- 外块行列式与中块行列式一致，且等于 `ω^w`。 -/
+theorem outer_det_eq_multiplier {R : Type*} [CommRing R] (D : ResidualData R) :
+    D.rootA * D.rootB = (D.multiplier : R) := by
+  rw [D.rootA_eq, D.rootB_eq, one_mul]
 
 /-- 固定乘子的辛相似条件：四维表示 Frobenius 矩阵对 `J` 的乘子为 `ω^w`。 -/
 def MultiplierCompatible {R : Type*} [CommRing R]
