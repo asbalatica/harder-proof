@@ -145,10 +145,17 @@ section InverseLimitFinite
 
 /-- 类群塔逐层模 `p` 维数有界（Ferrero–Washington `μ = 0` 的有限性结论，
 显式命题参数）。 -/
-def ModularPFinite {R : Type*} [CommRing R] {A : ℕ → Type*}
+def ModularPFinite {R : Type*} [Field R] {A : ℕ → Type*}
     [∀ n, AddCommGroup (A n)] [∀ n, Module R (A n)]
     (_T : CyclotomicTower (R := R) A) : Prop :=
   ∃ N : ℕ, ∀ n : ℕ, Module.finrank R (A n) ≤ N
+
+/-- 逐层模 `p` 维数的一致界沿塔的任意层成立（消费有界性输入）。 -/
+theorem modularPFinite_bound {R : Type*} [Field R] {A : ℕ → Type*}
+    [∀ n, AddCommGroup (A n)] [∀ n, Module R (A n)]
+    (T : CyclotomicTower (R := R) A) (h : ModularPFinite T) (n : ℕ) :
+    Module.finrank R (A n) ≤ Classical.choose h :=
+  (Classical.choose_spec h) n
 
 /-- 模 `p` 商在垂直局部化中消失 ⇒ 扭转特征的二次群消失。 -/
 theorem characteristic_H2_vanish_of_vertical

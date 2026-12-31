@@ -111,6 +111,13 @@ theorem momentMap_permAct_symm (m : ℕ) (v : P → k) (σ : Equiv.Perm P) (u : 
     exact h'.symm
   simpa using momentMap_permAct_inv m v σ.symm u⁻¹ hv' f j
 
+/-- diamond 逆作用在最高阶矩 `j = m` 上恰为 `u^m`（论文 §2.3.1）。 -/
+theorem momentMap_permAct_symm_top (m : ℕ) (v : P → k) (σ : Equiv.Perm P) (u : kˣ)
+    (hv : ∀ x, v (σ x) = (u : k) * v x) (f : P → k) :
+    momentMap m v (permAct σ.symm f) ⟨m, Nat.lt_succ_self m⟩ =
+      (u : k) ^ m * momentMap m v f ⟨m, Nat.lt_succ_self m⟩ := by
+  simpa using momentMap_permAct_symm m v σ u hv f ⟨m, Nat.lt_succ_self m⟩
+
 end Moment
 
 /-! ## 2. 逐个同源核的 Hecke 等变与 p 处算子关系 -/
@@ -122,9 +129,21 @@ variable {k P : Type*} [Field k] [Fintype P] [DecidableEq P]
 /-- 同源核上的 Hecke 算子（逐核 `T a` 与 p 处 `U`），以及矩映射等变接口。
 算术构造（同源核和 Hecke 作用的具体来源）作为带参数数据给出。 -/
 structure HeckeMomentData (k : Type*) [Field k] (P : Type*) [Fintype P] [DecidableEq P]
-    (Kel : Type*) [Fintype Kel] (m : ℕ) (v : P → k) where
+    (Kel : Type*) [Fintype Kel] [DecidableEq Kel] (m : ℕ) (v : P → k) where
   T : Kel → (P → k) →ₗ[k] (P → k)
   U : (P → k) →ₗ[k] (P → k)
+  /-- 有理素数 `p`：一级对应在 `p` 处对 `p+1` 个阶 `p` 的同源核求和。 -/
+  p : ℕ
+  /-- 阶 `p` 的同源核恰有 `p + 1` 个（论文 §2.3.1）。 -/
+  card_kernels : Fintype.card Kel = p + 1
+  /-- Vandermonde 满射所需的 `m < p - 1`。 -/
+  m_lt_p : m < p - 1
+  /-- 含标记点 `P` 的那个核。 -/
+  markedKernel : Kel
+  /-- 含标记点的核贡献零（`m > 0`）。 -/
+  markedKernel_zero : (momentMap m v).comp (T markedKernel) = 0
+  /-- 其余 `p` 个核之和给出 `U_p`。 -/
+  Up_relation : U = ∑ a ∈ Finset.univ.erase markedKernel, T a
   /-- 逐个同源核上的矩等变：存在目标侧线性算子使图交换。 -/
   T_equiv : ∀ a : Kel, ∃ Ta : (Fin (m + 1) → k) →ₗ[k] (Fin (m + 1) → k),
     Ta.comp (momentMap m v) = (momentMap m v).comp (T a)
@@ -134,8 +153,30 @@ structure HeckeMomentData (k : Type*) [Field k] (P : Type*) [Fintype P] [Decidab
 
 namespace HeckeMomentData
 
-variable {Kel : Type*} [Fintype Kel] {m : ℕ} {v : P → k}
+variable {Kel : Type*} [Fintype Kel] [DecidableEq Kel] {m : ℕ} {v : P → k}
   (H : HeckeMomentData k P Kel m v)
+
+/-- 除去含标记点的核后恰剩 `p` 个同源核。 -/
+theorem kernel_count_eq_p : (Finset.univ.erase H.markedKernel).card = H.p := by
+  rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
+  have h := H.card_kernels
+  omega
+
+/-- `U_p` 的矩等变由其余 `p` 个核的矩等变给出：含标记点的核贡献零。 -/
+theorem U_moment_eq_sum_kernels :
+    (momentMap m v).comp H.U =
+      ∑ a ∈ Finset.univ.erase H.markedKernel, (momentMap m v).comp (H.T a) := by
+  rw [H.Up_relation]
+  apply LinearMap.ext
+  intro f
+  simp [LinearMap.comp_apply]
+
+/-- 含标记点核的矩映射贡献为零，故全部 `p+1` 个核的矩等变之和
+与 `U_p` 的矩等变一致。 -/
+theorem U_moment_eq_sum_all_kernels :
+    (momentMap m v).comp H.U = ∑ a : Kel, (momentMap m v).comp (H.T a) := by
+  rw [H.U_moment_eq_sum_kernels, ← Finset.sum_erase_add _ _ (Finset.mem_univ H.markedKernel)]
+  rw [H.markedKernel_zero, add_zero]
 
 /-- 由矩映射满射推出诱导同源算子的唯一性。 -/
 theorem induced_T_unique (hM : Function.Surjective (momentMap m v)) {a : Kel}

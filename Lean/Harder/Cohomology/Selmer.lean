@@ -236,6 +236,45 @@ theorem ker_condQuotMap (L L' : ∀ v, Submodule k (Loc v)) (hLL' : ∀ v, L v �
     rw [Submodule.mkQ_apply, Submodule.Quotient.mk_eq_zero]
     exact (D.mem_Selmer L x.1).mp hx v
 
+/-- 由 `L ≤ L'` 诱导的 Selmer 嵌入 `Sel(L) ↪ Sel(L')`。 -/
+def condInclusion (L L' : ∀ v, Submodule k (Loc v)) (hLL' : ∀ v, L v ≤ L' v) :
+    D.Selmer L →ₗ[k] D.Selmer L' where
+  toFun x := ⟨x.1, by
+    rw [D.mem_Selmer]
+    intro v
+    exact hLL' v ((D.mem_Selmer L x.1).mp x.2 v)⟩
+  map_add' := by intro x y; ext; rfl
+  map_smul' := by intro a x; ext; rfl
+
+/-- 条件变更的完整短正合列在原点的正合性：`ker = range`，而非只算核。 -/
+theorem condQuot_exact (L L' : ∀ v, Submodule k (Loc v)) (hLL' : ∀ v, L v ≤ L' v) :
+    Function.Exact (D.condInclusion L L' hLL') (D.condQuotMap L L' hLL') := by
+  intro y
+  change (D.condQuotMap L L' hLL') y = 0 ↔
+    y ∈ Set.range (D.condInclusion L L' hLL')
+  rw [← LinearMap.mem_ker, D.ker_condQuotMap]
+  change y.1 ∈ D.Selmer L ↔ y ∈ Set.range (D.condInclusion L L' hLL')
+  constructor
+  · intro hy
+    refine ⟨⟨y.1, hy⟩, ?_⟩
+    ext
+    rfl
+  · rintro ⟨x, hx⟩
+    have hxy : x.1 = y.1 := congrArg Subtype.val hx
+    rw [← hxy]
+    exact x.2
+
+/-- 短正合列在末端的满性：整体 Poitou–Tate 正合列提供的显式输入。 -/
+def CondQuotSurjective (L L' : ∀ v, Submodule k (Loc v)) (hLL' : ∀ v, L v ≤ L' v) : Prop :=
+  Function.Surjective (D.condQuotMap L L' hLL')
+
+/-- 满性输入等价于余核为零，从而条件变更序列两端都正合。 -/
+theorem condQuot_range_eq_top (L L' : ∀ v, Submodule k (Loc v))
+    (hLL' : ∀ v, L v ≤ L' v) (hsurj : D.CondQuotSurjective L L' hLL') :
+    (D.condQuotMap L L' hLL').range = ⊤ := by
+  rw [LinearMap.range_eq_top]
+  exact hsurj
+
 /-- 连接同态配对：局部条件商 `L'_v / L_v` 与对偶局部条件商
 `L_v^⊥ / L'_v^⊥` 之间的局部 Tate 配对良定，因为 `L_v ⊥ L'_v^⊥` 且 `L'_v ⊥ L_v^⊥`。 -/
 def connectingPair (L L' : ∀ v, Submodule k (Loc v)) (_hLL' : ∀ v, L v ≤ L' v) (v : ι) :

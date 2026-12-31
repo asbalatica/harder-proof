@@ -74,6 +74,27 @@ variable {k V : Type*} [Field k] [AddCommGroup V] [Module k V]
 def CompactOpenH1Vanish (H1U : Type*) [AddCommGroup H1U] : Prop :=
   ∀ c : H1U, c = 0
 
+/-- 消失条件等价于 `H¹(U,V)` 为子单例：这是 6.10 中 inflation–restriction
+五项正合列使用的实际形式。 -/
+theorem compactOpenH1_subsingleton {H1U : Type*} [AddCommGroup H1U]
+    (h : CompactOpenH1Vanish H1U) : Subsingleton H1U :=
+  ⟨fun x y => by rw [h x, h y]⟩
+
+/-- 由紧开一次消失，从 `H¹(U,V)` 出发的 inflation 映射必单射。 -/
+theorem compactOpenH1_inflation_injective
+    {H1U V : Type*} [AddCommGroup H1U] [AddCommGroup V]
+    (h : CompactOpenH1Vanish H1U) (inf : H1U →+ V) : Function.Injective inf := by
+  intro x y _
+  rw [h x, h y]
+
+/-- 消失条件使 inflation 的核为零，从而限制映射在核上无额外类。 -/
+theorem compactOpenH1_inflation_ker_eq_bot
+    {H1U V : Type*} [AddCommGroup H1U] [AddCommGroup V]
+    (h : CompactOpenH1Vanish H1U) (inf : H1U →+ V) :
+    AddMonoidHom.ker inf = ⊥ := by
+  ext x
+  simp [h x]
+
 /-- inflation–restriction 在 `H¹(G,V) → H¹(Δ,V)` 上的单射性
 （由紧开一次消失与商上 inflation 控制推出，显式命题参数）。 -/
 def InflationRestrictionInjective (res : V →+ V) : Prop :=
