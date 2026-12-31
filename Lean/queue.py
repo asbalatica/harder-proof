@@ -3,6 +3,7 @@
 Run in a fresh repository clone. check and graph work offline.
 status [ID] reads GitHub. claim [ID] reserves a branch and makes a worktree.
 resume ID locates a previous checkout. submit ID --note TEXT publishes a draft.
+Use --on-behalf-of LOGIN with a specific task only after owner approval.
 No command merges, force-pushes, edits main or accepts an invitation.
 """
 import argparse
@@ -16,6 +17,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "asbalatica/harder-proof"
+REPO_OWNER = REPO.split("/")[0]
+GRANTS = "Lean/tasks/delegations.tsv"
 API = "repos/" + REPO
 URL = "https://github.com/" + REPO
 OWNERS = {"W": "asbalatica", "Z": "zhanghaozha"}
@@ -90,6 +93,78 @@ def allowed(row, path):
         path.startswith(p[:-5]+"/") for p in row["paths"] if p.startswith("Lean/Harder/"))
 
 
+def parse_delegations(rows, content):
+    table = csv.DictReader(content.splitlines(), delimiter="\t")
+    require(table.fieldnames == ["id", "delegate"], "Bad delegation table header")
+    grants = {}
+    for row in table:
+        i, actor = row["id"], row["delegate"]
+        require(i in rows and i not in grants and None not in row
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", actor or "")
+                and actor.casefold() != rows[i]["owner"].casefold(),
+                f"Invalid delegation for {i}")
+        grants[i] = actor
+    return grants
+
+
+def authorize(row, actor, behalf, grant, holder):
+    owner, i = row["owner"], row["id"]
+    if actor == owner:
+        require(not behalf, "Omit --on-behalf-of for your own task")
+        require(not grant, f"{i} is delegated to {grant} on main")
+    else:
+        require(behalf == owner, f"{i} belongs to {owner}'s queue. "
+                f"With repository owner approval, specify --on-behalf-of {owner}.")
+        require(actor == (grant or REPO_OWNER),
+                f"No repository owner approval for {actor} on {i}. See {GRANTS} on main.")
+    require(not holder or holder == actor, f"{i} already has an active assignee: {holder}")
+
+
+def identity(me):
+    return {"name": me["login"], "email": f"{me['id']}+{me['login']}@users.noreply.github.com"}
+
+
+def claim_message(row, actor):
+    return f"Queue: {row['id']} claimed by {actor} for {row['owner']}"
+
+
+def reservation(row, me, main):
+    actor = me["login"]
+    if actor == row["owner"]:
+        return main
+    # Reserve the SAME branch atomically. A file-free commit identifies the
+    # operator across machines even before the first PR. It grants no rights.
+    tree = git("rev-parse", main+"^{tree}")
+    result = api(API+"/git/commits", {
+        "message": claim_message(row, actor),
+        "tree": tree, "parents": [main], "author": identity(me)})
+    require(result["tree"]["sha"] == tree and [p["sha"] for p in result["parents"]] == [main],
+            "Unexpected reservation commit")
+    return result["sha"]
+
+
+def active_holders(rows, states, main, branches, prs, ids):
+    holders, pending = {}, []
+    for i in ids:
+        state = states[i][0]
+        if state in {"DRAFT", "REVIEW"}:
+            pr = next(p for p in prs[BR+i] if p["state"] == "open")
+            holders[i] = pr["user"]["login"]
+        elif state == "CLAIMED":
+            pending.append(i)
+    if pending:
+        git("fetch", "--no-tags", "--no-recurse-submodules", "origin",
+            *["refs/heads/"+BR+i for i in pending])
+    for i in pending:
+        tip = branches[BR+i]
+        first = git("log", "--first-parent", "--reverse", "--format=%s",
+                    main+".."+tip).splitlines()
+        if first:
+            marker = re.fullmatch(rf"Queue: {i} claimed by (\S+) for {rows[i]['owner']}", first[0])
+            holders[i] = marker[1] if marker else rows[i]["owner"]
+    return holders
+
+
 def snapshot():
     accepted = {URL, URL+".git", "git@github.com:"+REPO+".git"}
     for flag in ([], ["--push"]):
@@ -139,74 +214,97 @@ def classify(rows, paths, branches, prs):
     return states
 
 
-def worktree(i, sha):
-    branch = BR+i
+def existing_worktree(branch):
     trees = git("worktree", "list", "--porcelain", "-z").split("\0")
     here = ""
     for line in trees:
         if line.startswith("worktree "):
             here = line[9:]
         if line == "branch refs/heads/"+branch:
-            print("Existing checkout (preserved):", here)
-            return
+            return Path(here).resolve()
+    return None
+
+
+def worktree(i, sha):
+    branch = BR+i
+    here = existing_worktree(branch)
+    if here:
+        print("Existing checkout (preserved):", here)
+        return
     dest = ROOT.parent / ("harder-proof-"+i)
     require(not dest.exists(), f"Preserve existing path {dest}. Resume in a fresh clone.")
     git("worktree", "add", "-b", branch, str(dest), sha)
     print("Worktree:", dest)
 
 
-def submit(row, me, main, remote, history, note, partial):
+def submit(row, me, main, remote, history, note, partial, workdir=None):
     i = row["id"]
     branch = BR+i
-    require(git("branch", "--show-current") == branch, "Run submit inside the task worktree")
-    require(remote and git("merge-base", "--is-ancestor", remote, "HEAD") == "",
+    root = workdir.resolve() if workdir else ROOT
+    if workdir:
+        require(root == existing_worktree(branch), "Use the registered worktree for "+branch)
+        for p in META:
+            if p != "Lean/queue.py":
+                require((root/p).read_text(encoding="utf-8") == (ROOT/p).read_text(encoding="utf-8"),
+                        "Task metadata or pins changed: "+p)
+
+    def task_git(*args):
+        return git("-C", str(root), *args) if workdir else git(*args)
+
+    require(task_git("branch", "--show-current") == branch, "Run submit inside the task worktree")
+    require(remote and task_git("merge-base", "--is-ancestor", remote, "HEAD") == "",
             "Remote advanced. Do not overwrite it.")
     require(note and 1 <= len(note.strip()) <= 1200, "Supply a concise public --note")
     opened = next((p for p in history if p["state"] == "open"), None)
     if opened:
         require(opened["user"]["login"] == me["login"] and opened["head"]["sha"] == remote,
                 "Verify PR owner and head before continuing")
-    base = git("merge-base", main, "HEAD")
-    require(not git("rev-list", "--merges", base+"..HEAD"), "Unexpected merge in task")
+    base = task_git("merge-base", main, "HEAD")
+    require(not task_git("rev-list", "--merges", base+"..HEAD"), "Unexpected merge in task")
     # Check all prior commits too. A deleted file in history would still be published.
-    touched = set(git("log", "--format=", "--name-only", base+"..HEAD").splitlines()) - {""}
-    tracked = set(git("diff", "--name-only", "HEAD", "--").splitlines())
-    staged = set(git("diff", "--cached", "--name-only", "--").splitlines())
-    fresh = {p for p in git("ls-files", "--others", "--exclude-standard").splitlines()
+    touched = set(task_git("log", "--format=", "--name-only", base+"..HEAD").splitlines()) - {""}
+    tracked = set(task_git("diff", "--name-only", "HEAD", "--").splitlines())
+    staged = set(task_git("diff", "--cached", "--name-only", "--").splitlines())
+    fresh = {p for p in task_git("ls-files", "--others", "--exclude-standard").splitlines()
              if allowed(row, p)}
     files = tracked | staged | fresh
     require(files or touched, "No work to upload")
     for p in files | touched:
         require(allowed(row, p), "Out of scope: "+p)
-        path = ROOT / p
+        path = root / p
         require(path.is_file() and not path.is_symlink() and path.resolve() == path,
                 "Only regular files allowed: "+p)
         require(path.read_text(encoding="utf-8").strip(), "Empty file: "+p)
     if not partial:
         require(set(row["paths"]) <= files | touched, "Missing entry files. Use --partial for a draft.")
     if files:
-        git("add", "--", *sorted(files))
-        git("diff", "--cached", "--check")
-        if git("diff", "--cached", "--name-only"):
-            login = me["login"]
-            email = f"{me['id']}+{login}@users.noreply.github.com"
-            git("-c", "user.name="+login, "-c", "user.email="+email,
-                "commit", "-m", f"[{i}] {row['goal']}", "--", *sorted(files))
-    sha = git("rev-parse", "HEAD")
-    changed = set(git("diff", "--name-only", base, sha).splitlines())
+        task_git("add", "--", *sorted(files))
+        task_git("diff", "--cached", "--check")
+        if task_git("diff", "--cached", "--name-only"):
+            author = identity(me)
+            message = f"[{i}] {row['goal']}"
+            # Older reservations may still point at main with no claim marker.
+            if me["login"] != row["owner"] and base == task_git("rev-parse", "HEAD"):
+                message = claim_message(row, me["login"])+"\n\n"+message
+            task_git("-c", "user.name="+author["name"], "-c", "user.email="+author["email"],
+                "commit", "-m", message, "--", *sorted(files))
+    sha = task_git("rev-parse", "HEAD")
+    changed = set(task_git("diff", "--name-only", base, sha).splitlines())
     require(changed and all(allowed(row, p) for p in changed), "Check committed paths")
     if not partial:
         require(set(row["paths"]) <= changed, "Entry missing from commit")
     ref = API+"/git/ref/heads/"+branch
     require(api(ref)["object"]["sha"] == remote, "Remote changed. Refresh status.")
     if sha != remote:
-        git("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+        task_git("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
             "push", URL+".git", sha+":refs/heads/"+branch)
     require(api(ref)["object"]["sha"] == sha, "Unconfirmed branch head. Check before retrying.")
     print("Uploaded:", URL+"/commit/"+sha)
     if not opened:
+        attribution = (f"\n\nSubmitted by {me['login']} on behalf of {row['owner']}."
+                       if me["login"] != row["owner"] else "")
         body = ("Task "+i+" · "+row["parts"]+"\n\nPrerequisites: "+row["requires"]+
-                "\n\n"+("Partial work. " if partial else "")+note.strip()+
+                attribution+"\n\n"+("Partial work. " if partial else "")+note.strip()+
                 "\n\nDraft. Review the current head and proof dependencies before merging.")
         opened = api(API+"/pulls", {"title": f"[{i}] {row['goal']}", "body": body,
                                     "head": branch, "base": BASE, "draft": True})
@@ -218,16 +316,26 @@ def submit(row, me, main, remote, history, note, partial):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=["check", "graph", "status", "claim", "resume", "submit"])
     parser.add_argument("id", nargs="?", type=str.upper)
     parser.add_argument("--note")
     parser.add_argument("--partial", action="store_true")
+    parser.add_argument("--on-behalf-of", metavar="LOGIN",
+                        help="original task owner, only with repository owner approval and a task ID")
+    parser.add_argument("--worktree", type=Path, metavar="PATH",
+                        help="submit from a registered task checkout using the updated main script")
     a = parser.parse_args()
     rows = catalog()
     i = a.id
     require(not i or i in rows, "Unknown task ID")
+    if a.on_behalf_of is not None:
+        require(i and a.action in {"claim", "resume", "submit"} and a.on_behalf_of,
+                "--on-behalf-of needs an explicit task ID and claim, resume or submit")
+    require(not a.worktree or a.action == "submit", "--worktree is only for submit")
     if a.action == "check":
+        if (ROOT/GRANTS).is_file():
+            parse_delegations(rows, (ROOT/GRANTS).read_text(encoding="utf-8"))
         print(len(rows), "tasks,", sum(len(r["deps"]) for r in rows.values()),
               "edges,", max(r["level"] for r in rows.values()), "levels")
         return
@@ -244,23 +352,37 @@ def main():
     user = me["login"]
     print("GitHub:", user, "main:", sha)
     states = classify(rows, paths, branches, prs)
-    ready = [k for k, r in rows.items() if r["owner"] == user and states[k][0] == "READY"]
+    # Only the fetched main branch is authoritative, never a local edit.
+    grants = parse_delegations(rows, git("show", sha+":"+GRANTS)) if GRANTS in paths else {}
+    ready = [k for k, r in rows.items() if r["owner"] == user and k not in grants
+             and states[k][0] == "READY"]
+    ids = [i] if i else (rows if a.action == "status" else [])
+    holders = active_holders(rows, states, sha, branches, prs, ids)
     if a.action == "status":
-        for k in [i] if i else rows:
+        for k in ids:
             state, wait = states[k]
-            print(k, state, "needs="+(",".join(wait) or "-"), rows[k]["goal"],
+            print(k, state, "needs="+(",".join(wait) or "-"), "owner="+rows[k]["owner"],
+                  *(["delegate="+grants[k]] if k in grants else []),
+                  *(["active="+holders[k]] if k in holders else []), rows[k]["goal"],
                   *[p["html_url"] for p in prs.get(BR+k, [])])
             if i:
                 print("Files:", *rows[k]["paths"], "\nUnlocks:",
                       *[j for j, r in rows.items() if k in r["deps"]])
         print("Ready for", user+":", *ready)
+        proxy = [k for k, r in rows.items() if r["owner"] != user and states[k][0] == "READY"
+                 and grants.get(k, REPO_OWNER) == user]
+        if proxy:
+            print("Only with explicit approval (--on-behalf-of LOGIN):", *proxy)
         return
-    require(user in OWNERS.values() and api(API)["permissions"]["push"],
-            "Check the signed-in author's write access and repository invitation")
+    require(api(API)["permissions"]["push"],
+            "Check the signed-in account's write access and repository invitation")
     if not i and a.action == "claim":
         require(ready, "No ready task. Check status for previous claims, PRs and dependencies.")
         i = ready[0]
-    require(i and rows[i]["owner"] == user, "Use a task from the signed-in author's queue")
+    require(i, "Specify the task ID")
+    authorize(rows[i], user, a.on_behalf_of, grants.get(i), holders.get(i))
+    if a.on_behalf_of:
+        print(f"Delegation: {user} acting for {a.on_behalf_of} on {i}")
     state, wait = states[i]
     branch = BR+i
     print(i, state, rows[i]["goal"], "Files:", *rows[i]["paths"])
@@ -268,12 +390,16 @@ def main():
     if a.action == "claim":
         require(state == "READY", "Already reserved or complete. Do not start another copy.")
         require(not (ROOT.parent / ("harder-proof-"+i)).exists(), "Local checkout exists. Inspect it first.")
+        tip = reservation(rows[i], me, sha)
         # Create only. Never update an existing ref as part of claiming a task.
-        result = api(API+"/git/refs", {"ref": "refs/heads/"+branch, "sha": sha})
-        require(result["ref"] == "refs/heads/"+branch and result["object"]["sha"] == sha,
+        result = api(API+"/git/refs", {"ref": "refs/heads/"+branch, "sha": tip})
+        require(result["ref"] == "refs/heads/"+branch and result["object"]["sha"] == tip,
                 "Uncertain claim. Refresh status before doing any work.")
         print("Reserved:", URL+"/tree/"+branch)
-        worktree(i, sha)
+        if tip != sha:
+            git("fetch", "--no-tags", "origin", "refs/heads/"+branch)
+            require(git("rev-parse", "FETCH_HEAD") == tip, "Refresh before resuming")
+        worktree(i, tip)
     else:
         require(state in {"CLAIMED", "DRAFT", "REVIEW"}, "Check task status before continuing")
         if a.action == "resume":
@@ -282,7 +408,8 @@ def main():
             worktree(i, branches[branch])
         else:
             require(not a.partial or state != "REVIEW", "Return the existing PR to draft first")
-            submit(rows[i], me, sha, branches[branch], prs.get(branch, []), a.note, a.partial)
+            submit(rows[i], me, sha, branches[branch], prs.get(branch, []), a.note, a.partial,
+                   a.worktree)
 
 
 if __name__ == "__main__":
@@ -292,4 +419,3 @@ if __name__ == "__main__":
         main()
     except (CycleError, ValueError, OSError, KeyError) as exc:
         sys.exit("Stopped. Recheck status before retrying. "+str(exc))
-

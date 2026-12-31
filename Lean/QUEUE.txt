@@ -7,8 +7,8 @@ Manuscript for agents
   repository root to check theorem numbers, page references and typeset formulas.
 
 Run commands at the repository root using Python 3.10+, Git and the GitHub CLI.
-Use your own GitHub account. Only the assigned author with write access can
-claim a task or submit work through this tool.
+Use your own GitHub account with write access. Follow the assigned author's
+queue unless Weijia Wang explicitly approves delegation for a specific task.
 
 Lean/tasks/W.tsv    Weijia Wang   (asbalatica)
 Lean/tasks/Z.tsv    Hao Zhang     (zhanghaozha)
@@ -37,8 +37,42 @@ Claim or continue
 Claim chooses the first READY task for your account. To request a particular
 ready task, append its ID to claim. A successful reservation creates a single
 remote branch such as lean/Z01. Use the worktree printed by the tool.
-Use resume only for your own existing task. Never start a second copy.
+Use resume only for a task you are handling. Never start a second copy.
 If a request times out or fails, refresh status before retrying.
+
+Delegation with explicit approval
+  python Lean/queue.py claim Z01 --on-behalf-of zhanghaozha
+  python Lean/queue.py resume Z01 --on-behalf-of zhanghaozha
+  python Lean/queue.py submit Z01 --on-behalf-of zhanghaozha --note "Actual results and checks"
+
+These examples show three separate actions. Use the approved task ID and
+the original owner's login. An agent signed in as asbalatica may use this
+option only when Weijia Wang has authorized that task. The agent must check
+the instruction in its session. A list of available tasks grants no consent.
+Use claim only for READY tasks. Use resume for an existing reservation after
+confirming the previous session has stopped. Repeat the option on submit.
+The branch stays lean/ID. A delegated claim records the operator in a commit
+that changes no files. Commits and the draft PR use the actual operator.
+Check owner, delegate and active in status. Do not take over another operator's PR.
+
+For any other account, Weijia Wang first approves the specific task and the
+delegate's GitHub login on main in Lean/tasks/delegations.tsv. For example,
+to let Hao Zhang handle a W task, add the ID and zhanghaozha separated by a
+tab. Hao's agent then uses --on-behalf-of asbalatica with that ID.
+Only the fetched main table counts. Never edit the table to grant yourself
+permission. As with queue.py, anyone who can change main can change its rules.
+Removing a row withdraws that grant and leaves any branch intact.
+Unqualified claim never picks a delegated task. All dependency, branch,
+write access and file restrictions still apply.
+
+Older task worktrees
+  python Lean/queue.py submit Z02 --on-behalf-of zhanghaozha --worktree ../harder-proof-Z02 --note "Actual results and checks"
+
+If the task checkout predates this tool, run status and resume from the
+updated main checkout. Run the submit example there with the registered
+worktree path and the approved ID. Omit --on-behalf-of for your own work.
+The tool checks the task branch, file scope, tables and pins. Leave the
+older queue.py in that worktree unchanged.
 
 Set up the Lean project in the task worktree
   python Lean/setup.py --install
