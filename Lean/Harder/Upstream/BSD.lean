@@ -49,6 +49,9 @@ structure Arithmetic (A Ad P S : Type*) [AddCommGroup A] [AddCommGroup Ad] [Fint
   tamagawa : P → ℕ
   torsionA : ℕ
   torsionDual : ℕ
+  /-- 交换对偶（上游 `Arithmetic.B` 的 dual torsion 识别）：扭结与对偶扭结
+  等势，故 BSD 分母在秩零时是平方；这是上游传入的对象级数据。 -/
+  torsion_dual_eq : torsionA = torsionDual
 
 /-- The BSD arithmetic constant `X.B`. -/
 def B {A Ad P S : Type*} [AddCommGroup A] [AddCommGroup Ad] [Fintype P]
@@ -124,12 +127,11 @@ lemma regulator_rank_zero_eq_one (P Q : Fin 0 → ℝ) :
 torsion denominator a square. -/
 lemma B_rank_zero_square_denominator
     {A Ad P S : Type*} [AddCommGroup A] [AddCommGroup Ad] [Fintype P]
-    (X : Arithmetic A Ad P S)
-    (hreg : X.regulator = 1) (hdual : X.torsionA = X.torsionDual) :
+    (X : Arithmetic A Ad P S) (hreg : X.regulator = 1) :
     B X = X.period * (Nat.card S : ℝ) / (X.torsionA : ℝ) ^ 2 *
       ∏ v : P, (X.tamagawa v : ℝ) := by
   unfold B
-  rw [hreg, ← hdual]
+  rw [hreg, X.torsion_dual_eq]
   ring
 
 /-! ## 3. Kummer–Poitou–Tate torsion Euler characteristic
