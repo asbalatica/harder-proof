@@ -2,6 +2,7 @@
 
 Run in a fresh repository clone. check and graph work offline.
 status [ID] reads GitHub. claim [ID] reserves a branch and makes a worktree.
+repair ID reserves a completed task again on its original lean/ID branch.
 resume ID locates a previous checkout. submit ID --note TEXT publishes a draft.
 Use --on-behalf-of LOGIN with a specific task only after owner approval.
 After submit, agents have standing authorization to merge completed task PRs
@@ -25,6 +26,7 @@ URL = "https://github.com/" + REPO
 OWNERS = {"W": "asbalatica", "Z": "zhanghaozha"}
 BASE = "main"
 BR = "lean/"
+REPAIRS = {"REPAIRING", "REPAIR_DRAFT", "REPAIR_REVIEW"}
 META = ["Lean/queue.py", "Lean/setup.py", "Lean/lean-toolchain",
         "Lean/lakefile.toml", "Lean/lake-manifest.json"] + [f"Lean/tasks/{s}.tsv" for s in OWNERS]
 
@@ -129,6 +131,38 @@ def claim_message(row, actor):
     return f"Queue: {row['id']} claimed by {actor} for {row['owner']}"
 
 
+def repair_message(row, actor):
+    return f"Queue: {row['id']} repair by {actor} for {row['owner']}"
+
+
+def repair_holders(rows, main, branches, prs):
+    """Only an unmerged repair reservation can reactivate a completed branch."""
+    merged = [i for i in rows if BR+i in branches
+              and any(p.get("merged_at") for p in prs.get(BR+i, []))]
+    if not merged:
+        return {}
+    landed = set(git("rev-list", main).splitlines())
+    pending = [i for i in merged if branches[BR+i] not in landed]
+    if not pending:
+        return {}
+    git("fetch", "--no-tags", "--no-recurse-submodules", "origin",
+        *["refs/heads/"+BR+i for i in pending])
+    holders = {}
+    for i in pending:
+        tip = branches[BR+i]
+        first = git("log", "--first-parent", "--reverse", "--format=%H %s",
+                    main+".."+tip).splitlines()
+        # An unrelated unmerged tip is never a free reservation.
+        holders[i] = None
+        if first:
+            sha, _, subject = first[0].partition(" ")
+            match = re.fullmatch(rf"Queue: {i} repair by (\S+) for {rows[i]['owner']}", subject)
+            if (match and git("show", "-s", "--format=%P", sha) in landed
+                    and not git("diff", "--name-only", sha+"^", sha)):
+                holders[i] = match[1]
+    return holders
+
+
 def reservation(row, me, main):
     actor = me["login"]
     if actor == row["owner"]:
@@ -188,19 +222,31 @@ def snapshot():
     return me, main, paths, branches, prs
 
 
-def classify(rows, paths, branches, prs):
+def classify(rows, paths, branches, prs, repairs=None):
+    repairs = repairs or {}
     states = {}
     for i in sorted(rows, key=lambda k: rows[k]["level"]):
         r = rows[i]
         branch = BR+i
         history = prs.get(branch, [])
         opened = [p for p in history if p["state"] == "open"]
-        waiting = [k for k in r["deps"] if states[k][0] != "DONE"]
+        # The previous accepted version stays on main during a repair.
+        waiting = [k for k in r["deps"] if states[k][0] not in REPAIRS | {"DONE"}]
         merged = any(p.get("merged_at") for p in history)
         complete = set(r["paths"]) <= paths
         present = any(allowed(r, p) for p in paths)
-        if merged and complete and not waiting and not opened:
-            state = "DONE"
+        if merged and complete and not waiting and len(opened) <= 1:
+            if i not in repairs:
+                state = "CHECK" if opened else "DONE"
+            elif not repairs[i]:
+                state = "CHECK"
+            elif not opened:
+                state = "REPAIRING"
+            elif (opened[0]["user"]["login"] != repairs[i]
+                  or opened[0]["head"]["sha"] != branches.get(branch)):
+                state = "CHECK"
+            else:
+                state = "REPAIR_DRAFT" if opened[0].get("draft") else "REPAIR_REVIEW"
         elif merged or present or len(opened) > 1:
             state = "CHECK"
         elif opened:
@@ -226,19 +272,71 @@ def existing_worktree(branch):
     return None
 
 
-def worktree(i, sha):
+def check_repair_checkout(i, main):
+    """Refuse local changes or unmerged commits before reserving remotely."""
     branch = BR+i
     here = existing_worktree(branch)
     if here:
+        require(not git("-C", str(here), "status", "--porcelain", "--untracked-files=all"),
+                f"Preserve local changes in {here}. Use a clean checkout.")
+    else:
+        dest = ROOT.parent / ("harder-proof-"+i)
+        require(not dest.exists(), f"Preserve existing path {dest}. Use a fresh clone.")
+    local = git("branch", "--list", "--format=%(objectname)", branch)
+    if local:
+        git("merge-base", "--is-ancestor", local, main)
+
+
+def worktree(i, sha, repair=False):
+    branch = BR+i
+    here = existing_worktree(branch)
+    if here and not repair:
         print("Existing checkout (preserved):", here)
         return
-    dest = ROOT.parent / ("harder-proof-"+i)
-    require(not dest.exists(), f"Preserve existing path {dest}. Resume in a fresh clone.")
-    git("worktree", "add", "-b", branch, str(dest), sha)
+    dest = here or ROOT.parent / ("harder-proof-"+i)
+    if not here:
+        require(not dest.exists(), f"Preserve existing path {dest}. Resume in a fresh clone.")
+        if repair and git("branch", "--list", branch):
+            git("worktree", "add", str(dest), branch)
+        else:
+            git("worktree", "add", "-b", branch, str(dest), sha)
+    if repair:
+        # Resume may already have unpublished commits or edits. Never reset them.
+        if git("-C", str(dest), "merge-base", "HEAD", sha) != sha:
+            require(not git("-C", str(dest), "status", "--porcelain", "--untracked-files=all"),
+                    f"Preserve local changes in {dest}. Inspect before resuming.")
+            git("-C", str(dest), "merge", "--ff-only", sha)
     print("Worktree:", dest)
 
 
-def submit(row, me, main, remote, history, note, partial, workdir=None):
+def push_branch(branch, sha, remote):
+    ref = API+"/git/ref/heads/"+branch
+    git("merge-base", "--is-ancestor", remote, sha)
+    require(api(ref)["object"]["sha"] == remote, "Remote changed. Refresh status.")
+    if sha != remote:
+        git("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+            "push", URL+".git", sha+":refs/heads/"+branch)
+    require(api(ref)["object"]["sha"] == sha, "Unconfirmed branch head. Check before retrying.")
+
+
+def start_repair(row, me, main, remote):
+    i = row["id"]
+    check_repair_checkout(i, main)
+    author = identity(me)
+    # An empty child of main makes even an owner's reservation exclusive.
+    tip = git("-c", "user.name="+author["name"], "-c", "user.email="+author["email"],
+              "commit-tree", main+"^{tree}", "-p", main, "-m", repair_message(row, me["login"]))
+    if not remote:
+        # The API can only create refs at objects already present on GitHub.
+        # Create-only at main, then publish the local marker by normal push.
+        api(API+"/git/refs", {"ref": "refs/heads/"+BR+i, "sha": main})
+        remote = main
+    push_branch(BR+i, tip, remote)
+    print("Repair reserved:", URL+"/tree/"+BR+i)
+    worktree(i, tip, repair=True)
+
+
+def submit(row, me, main, remote, history, note, partial, workdir=None, repair=False):
     i = row["id"]
     branch = BR+i
     root = workdir.resolve() if workdir else ROOT
@@ -263,9 +361,9 @@ def submit(row, me, main, remote, history, note, partial, workdir=None):
     base = task_git("merge-base", main, "HEAD")
     require(not task_git("rev-list", "--merges", base+"..HEAD"), "Unexpected merge in task")
     # Check all prior commits too. A deleted file in history would still be published.
-    touched = set(task_git("log", "--format=", "--name-only", base+"..HEAD").splitlines()) - {""}
-    tracked = set(task_git("diff", "--name-only", "HEAD", "--").splitlines())
-    staged = set(task_git("diff", "--cached", "--name-only", "--").splitlines())
+    touched = set(task_git("log", "--format=", "--name-only", "--no-renames", base+"..HEAD").splitlines()) - {""}
+    tracked = set(task_git("diff", "--no-renames", "--name-only", "HEAD", "--").splitlines())
+    staged = set(task_git("diff", "--no-renames", "--cached", "--name-only", "--").splitlines())
     fresh = {p for p in task_git("ls-files", "--others", "--exclude-standard").splitlines()
              if allowed(row, p)}
     files = tracked | staged | fresh
@@ -276,30 +374,29 @@ def submit(row, me, main, remote, history, note, partial, workdir=None):
         require(path.is_file() and not path.is_symlink() and path.resolve() == path,
                 "Only regular files allowed: "+p)
         require(path.read_text(encoding="utf-8").strip(), "Empty file: "+p)
-    if not partial:
+    if not partial and not repair:
         require(set(row["paths"]) <= files | touched, "Missing entry files. Use --partial for a draft.")
+    title = f"[{i}] " + ("Repair: " if repair else "") + row["goal"]
     if files:
         task_git("add", "--", *sorted(files))
         task_git("diff", "--cached", "--check")
         if task_git("diff", "--cached", "--name-only"):
             author = identity(me)
-            message = f"[{i}] {row['goal']}"
+            message = title
             # Older reservations may still point at main with no claim marker.
             if me["login"] != row["owner"] and base == task_git("rev-parse", "HEAD"):
                 message = claim_message(row, me["login"])+"\n\n"+message
             task_git("-c", "user.name="+author["name"], "-c", "user.email="+author["email"],
                 "commit", "-m", message, "--", *sorted(files))
     sha = task_git("rev-parse", "HEAD")
-    changed = set(task_git("diff", "--name-only", base, sha).splitlines())
+    changed = set(task_git("diff", "--no-renames", "--name-only", base, sha).splitlines())
     require(changed and all(allowed(row, p) for p in changed), "Check committed paths")
-    if not partial:
+    if repair:
+        for path in row["paths"]:
+            require(task_git("show", sha+":"+path).strip(), "Missing entry: "+path)
+    elif not partial:
         require(set(row["paths"]) <= changed, "Entry missing from commit")
-    ref = API+"/git/ref/heads/"+branch
-    require(api(ref)["object"]["sha"] == remote, "Remote changed. Refresh status.")
-    if sha != remote:
-        task_git("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
-            "push", URL+".git", sha+":refs/heads/"+branch)
-    require(api(ref)["object"]["sha"] == sha, "Unconfirmed branch head. Check before retrying.")
+    push_branch(branch, sha, remote)
     print("Uploaded:", URL+"/commit/"+sha)
     if not opened:
         attribution = (f"\n\nSubmitted by {me['login']} on behalf of {row['owner']}."
@@ -307,7 +404,7 @@ def submit(row, me, main, remote, history, note, partial, workdir=None):
         body = ("Task "+i+" · "+row["parts"]+"\n\nPrerequisites: "+row["requires"]+
                 attribution+"\n\n"+("Partial work. " if partial else "")+note.strip()+
                 "\n\nDraft. Review the current head and proof dependencies before merging.")
-        opened = api(API+"/pulls", {"title": f"[{i}] {row['goal']}", "body": body,
+        opened = api(API+"/pulls", {"title": title, "body": body,
                                     "head": branch, "base": BASE, "draft": True})
     pr = api(API+"/pulls/"+str(opened["number"]))
     print("PR:", pr["html_url"])
@@ -323,7 +420,7 @@ def submit(row, me, main, remote, history, note, partial, workdir=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("action", choices=["check", "graph", "status", "claim", "resume", "submit"])
+    parser.add_argument("action", choices=["check", "graph", "status", "claim", "repair", "resume", "submit"])
     parser.add_argument("id", nargs="?", type=str.upper)
     parser.add_argument("--note")
     parser.add_argument("--partial", action="store_true")
@@ -336,8 +433,9 @@ def main():
     i = a.id
     require(not i or i in rows, "Unknown task ID")
     if a.on_behalf_of is not None:
-        require(i and a.action in {"claim", "resume", "submit"} and a.on_behalf_of,
-                "--on-behalf-of needs an explicit task ID and claim, resume or submit")
+        require(i and a.action in {"claim", "repair", "resume", "submit"} and a.on_behalf_of,
+                "--on-behalf-of needs an explicit task ID and claim, repair, resume or submit")
+    require(a.action != "repair" or i, "Specify the completed task ID to repair")
     require(not a.worktree or a.action == "submit", "--worktree is only for submit")
     if a.action == "check":
         if (ROOT/GRANTS).is_file():
@@ -357,13 +455,15 @@ def main():
     me, sha, paths, branches, prs = snapshot()
     user = me["login"]
     print("GitHub:", user, "main:", sha)
-    states = classify(rows, paths, branches, prs)
+    repairs = repair_holders(rows, sha, branches, prs)
+    states = classify(rows, paths, branches, prs, repairs)
     # Only the fetched main branch is authoritative, never a local edit.
     grants = parse_delegations(rows, git("show", sha+":"+GRANTS)) if GRANTS in paths else {}
     ready = [k for k, r in rows.items() if r["owner"] == user and k not in grants
              and states[k][0] == "READY"]
     ids = [i] if i else (rows if a.action == "status" else [])
     holders = active_holders(rows, states, sha, branches, prs, ids)
+    holders.update({k: v for k, v in repairs.items() if v})
     if a.action == "status":
         for k in ids:
             state, wait = states[k]
@@ -393,7 +493,10 @@ def main():
     branch = BR+i
     print(i, state, rows[i]["goal"], "Files:", *rows[i]["paths"])
     require(not wait, "Unmerged: "+",".join(wait))
-    if a.action == "claim":
+    if a.action == "repair":
+        require(state == "DONE", "Repair needs a DONE task. Resume an active repair instead.")
+        start_repair(rows[i], me, sha, branches.get(branch))
+    elif a.action == "claim":
         require(state == "READY", "Already reserved or complete. Do not start another copy.")
         require(not (ROOT.parent / ("harder-proof-"+i)).exists(), "Local checkout exists. Inspect it first.")
         tip = reservation(rows[i], me, sha)
@@ -407,15 +510,17 @@ def main():
             require(git("rev-parse", "FETCH_HEAD") == tip, "Refresh before resuming")
         worktree(i, tip)
     else:
-        require(state in {"CLAIMED", "DRAFT", "REVIEW"}, "Check task status before continuing")
+        require(state in {"CLAIMED", "DRAFT", "REVIEW"} | REPAIRS,
+                "Check task status. For a DONE task, first run repair "+i)
         if a.action == "resume":
             git("fetch", "--no-tags", "origin", "refs/heads/"+branch)
             require(git("rev-parse", "FETCH_HEAD") == branches[branch], "Refresh before resuming")
-            worktree(i, branches[branch])
+            worktree(i, branches[branch], repair=state in REPAIRS)
         else:
-            require(not a.partial or state != "REVIEW", "Return the existing PR to draft first")
+            require(not a.partial or state not in {"REVIEW", "REPAIR_REVIEW"},
+                    "Return the existing PR to draft first")
             submit(rows[i], me, sha, branches[branch], prs.get(branch, []), a.note, a.partial,
-                   a.worktree)
+                   a.worktree, repair=state in REPAIRS)
 
 
 if __name__ == "__main__":

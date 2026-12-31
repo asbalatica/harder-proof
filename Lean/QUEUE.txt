@@ -49,6 +49,37 @@ remote branch such as lean/Z01. Use the worktree printed by the tool.
 Use resume only for a task you are handling. Never start a second copy.
 If a request times out or fails, refresh status before retrying.
 
+Repair a completed task on its original branch
+  python Lean/queue.py status W03
+  python Lean/queue.py repair W03
+  python Lean/queue.py resume W03
+  python Lean/queue.py submit W03 --note "Describe the correction and checks"
+
+Run repair once from an up-to-date main checkout, with an explicit DONE ID.
+Use the printed worktree for the edits and submit. Use resume only when
+returning to an active repair. Do not make a separate repair branch, revert
+an accepted PR or force-push. Ordinary claim still selects READY tasks only.
+
+The tool fast-forwards lean/ID to an empty reservation commit on current
+main, or recreates a missing lean/ID. A clean, already merged local task
+checkout can be reused. Preserve dirty or diverged work and inspect it
+first. Never discard a collaborator's work to start a repair.
+
+Status shows REPAIRING, REPAIR_DRAFT or REPAIR_REVIEW and the active
+operator. The previous version on main still satisfies dependencies.
+An unexpected unmerged tip or mismatched PR needs inspection (CHECK).
+After a timeout check status and resume the reservation if it succeeded.
+
+Only edit files allowed for this ID. A repair may touch one entry or just
+a helper under it, provided all entry files remain present and nonempty.
+Submit opens a new draft PR from lean/ID to main or updates the active PR.
+Follow the same verification and merge procedure below. Use a merge commit
+so the branch becomes an ancestor of main and status returns to DONE.
+
+Ownership and delegation apply to every repair. For an explicitly approved
+delegated repair, repeat --on-behalf-of on repair, resume and submit, e.g.
+  python Lean/queue.py repair Z02 --on-behalf-of zhanghaozha
+
 Delegation with explicit approval
   python Lean/queue.py claim Z01 --on-behalf-of zhanghaozha
   python Lean/queue.py resume Z01 --on-behalf-of zhanghaozha
