@@ -21,7 +21,7 @@ This file implements the uniform prime selection used throughout the paper
    the open-normal-subgroup basis of an absolute Galois group;
 2. Chebotarev supplies infinitely many unramified primes whose Frobenius lies
    in the conjugacy class of the prescribed quotient element, and choosing a
-   prime above `p` fixes an actual representative (conjugating the above prime
+   prime above `p` fixes an actual representative (changing that prime above
    only conjugates the representative, so conjugacy-invariant tests are well
    defined);
 3. finitely many forbidden primes are removed and the infinite remaining set
@@ -29,10 +29,14 @@ This file implements the uniform prime selection used throughout the paper
 
 Chebotarev's density theorem is carried as an explicit standard-form
 hypothesis (`ChebotarevInput.infinite_frob_conjClass`), not as an axiom and not
-as a conclusion-strengthened assumption: the joint open conditions are proved
-here from the conjugacy class together with the finite quotient descent.
-The W01 valuation/length interface is consumed in the final unramified
-length-preservation statement.
+as a conclusion-strengthened assumption: it is only invoked for **finite**
+quotients `G ⧸ N`, whose finiteness is proved here from the openness of `N`;
+the joint open conditions are then proved from the conjugacy class together
+with the finite quotient descent.  The choice of a prime above `p` and the
+conjugation it induces on the Frobenius representative are explicit fields of
+`ChebotarevInput`, not narrative conventions.  The W01 valuation/length
+interface is consumed at each selected prime through an explicit
+unramified-to-length bridge.
 -/
 
 namespace Harder.Galois.ChoosePrimes
@@ -134,19 +138,35 @@ conditions are of this form. -/
 def ConjInvariant {G : Type*} [Group G] (U : Set G) : Prop :=
   ∀ a x : G, x ∈ U → a * x * a⁻¹ ∈ U
 
-/-- Standard Chebotarev input: for every finite Galois quotient `G ⧸ N` and
-every element `γ`, infinitely many unramified primes have Frobenius in the
-conjugacy class of `γ`.  The representative `frob p` is the arithmetic
-Frobenius at a chosen prime above `p`; changing that prime above only
-conjugates `frob p`. -/
+/-- Standard Chebotarev input.  `above p` is the type of primes above `p` and
+`frobAt p v` is the arithmetic Frobenius at such a prime; `defaultAbove`
+selects one representative and `abovePrime_conjugates` is the standard fact
+that changing the prime above conjugates the Frobenius.  For every **finite**
+Galois quotient `G ⧸ N` and every element `γ`, infinitely many unramified
+primes have Frobenius in the conjugacy class of `γ`. -/
 structure ChebotarevInput (G P : Type*) [Group G] where
+  above : P → Type*
+  defaultAbove : (p : P) → above p
+  frobAt : (p : P) → above p → G
+  /-- The representative used by the density input and by all tests. -/
   frob : P → G
+  /-- The representative is the Frobenius at the chosen prime above `p`. -/
+  frob_eq_default : frob = fun p => frobAt p (defaultAbove p)
+  abovePrime_conjugates : ∀ (p : P) (v : above p),
+    ∃ g : G, frobAt p v = g * frob p * g⁻¹
   unramified : P → Prop
   infinite_frob_conjClass :
     ∀ (N : Subgroup G) (hN : N.Normal) (γ : G ⧸ N),
+      Finite (G ⧸ N) →
       {p : P | unramified p ∧
         letI : N.Normal := hN
         (frob p : G ⧸ N) ∈ conjClass γ}.Infinite
+
+/-- The chosen prime above `p` realises the selected Frobenius representative. -/
+theorem frobAt_defaultAbove {G P : Type*} [Group G]
+    (C : ChebotarevInput G P) (p : P) :
+    C.frobAt p (C.defaultAbove p) = C.frob p :=
+  (congrFun C.frob_eq_default p).symm
 
 /-- A condition on the finite quotient obtained by universally quantifying
 over representatives of a quotient element. -/
@@ -195,23 +215,29 @@ theorem frob_mem_of_conjClass {G P : Type*} [Group G] (C : ChebotarevInput G P)
   exact hq (C.frob p) rfl
 
 /-- Choosing a different prime above `p` conjugates the Frobenius
-representative, so any conjugacy-invariant test is unchanged. -/
+representative (by `ChebotarevInput.abovePrime_conjugates`), so any
+conjugacy-invariant test is unchanged. -/
 theorem change_above_prime_conjugates {G P : Type*} [Group G]
-    (C : ChebotarevInput G P) (h : P → G) {U : Set G}
-    (hU : ConjInvariant U) {p : P} (hp : C.frob p ∈ U) :
-    h p * C.frob p * (h p)⁻¹ ∈ U :=
-  hU (h p) (C.frob p) hp
+    (C : ChebotarevInput G P) {U : Set G}
+    (hU : ConjInvariant U) {p : P} (hp : C.frob p ∈ U) (v : C.above p) :
+    C.frobAt p v ∈ U := by
+  obtain ⟨g, hg⟩ := C.abovePrime_conjugates p v
+  rw [hg]
+  exact hU g (C.frob p) hp
 
-/-- Conjugating the representative preserves its quotient conjugacy class. -/
+/-- Changing the prime above preserves the quotient conjugacy class of the
+Frobenius representative. -/
 theorem change_above_prime_conjClass {G P : Type*} [Group G]
-    (C : ChebotarevInput G P) (h : P → G)
-    (N : Subgroup G) [N.Normal] (γ : G ⧸ N) {p : P}
+    (C : ChebotarevInput G P)
+    (N : Subgroup G) [N.Normal] (γ : G ⧸ N) {p : P} (v : C.above p)
     (hp : (C.frob p : G ⧸ N) ∈ conjClass γ) :
-    ((h p * C.frob p * (h p)⁻¹ : G) : G ⧸ N) ∈ conjClass γ := by
+    (C.frobAt p v : G ⧸ N) ∈ conjClass γ := by
+  obtain ⟨g, hg⟩ := C.abovePrime_conjugates p v
+  rw [hg]
   rcases hp with ⟨a, ha⟩
-  refine ⟨(h p : G ⧸ N) * a, ?_⟩
-  rw [show ((h p * C.frob p * (h p)⁻¹ : G) : G ⧸ N) =
-      (h p : G ⧸ N) * (C.frob p : G ⧸ N) * (h p : G ⧸ N)⁻¹ by simp]
+  refine ⟨(g : G ⧸ N) * a, ?_⟩
+  rw [show ((g * C.frob p * g⁻¹ : G) : G ⧸ N) =
+      (g : G ⧸ N) * (C.frob p : G ⧸ N) * (g : G ⧸ N)⁻¹ by simp]
   rw [ha]
   group
 
@@ -257,38 +283,34 @@ theorem choose_primes_joint_open {G P : Type*} [Group G] [TopologicalSpace G]
   obtain ⟨N, hNnorm, hNopen, hNcoset⟩ :=
     descend_finite_open_conditions G hopen hg
   haveI : N.Normal := hNnorm
+  -- The joint descent produces an open normal subgroup; its quotient is
+  -- finite, which is exactly the scope of Chebotarev's density input.
+  have hNfinite : Finite (G ⧸ N) := quotient_finite G N hNnorm hNopen
   let Uall : Set G := ⋂ i, U i
-  have hUall_open : IsOpen Uall := isOpen_iInter_of_finite hopen
   have hUall_conj : ConjInvariant Uall := by
     intro a x hx
     rw [Set.mem_iInter] at hx ⊢
     intro i
     exact hconj i a x (hx i)
-  have hcond : quotientCondition N Uall (g : G ⧸ N) := by
+  have hcosetUall : g • (N : Set G) ⊆ Uall := by
     intro x hx
     rw [Set.mem_iInter]
-    have hx' : x ∈ g • (N : Set G) := by
-      rw [Set.mem_smul_set]
-      have hginv : (g⁻¹ * x : G ⧸ N) = 1 := by
-        rw [QuotientGroup.mk_inv, hx, inv_mul_cancel]
-      have hmem : g⁻¹ * x ∈ N := (QuotientGroup.eq_one_iff (g⁻¹ * x)).mp hginv
-      exact ⟨g⁻¹ * x, hmem, by simp⟩
     intro i
-    exact hNcoset i hx'
+    exact hNcoset i hx
+  have hcond : quotientCondition N Uall (g : G ⧸ N) :=
+    quotientCondition_mk N hcosetUall
   have hInf :
       {p : P | C.unramified p ∧
         (C.frob p : G ⧸ N) ∈ conjClass (g : G ⧸ N)}.Infinite :=
-    C.infinite_frob_conjClass N hNnorm (g : G ⧸ N)
+    C.infinite_frob_conjClass N hNnorm (g : G ⧸ N) hNfinite
   have hInf' : {p : P | C.unramified p ∧ ∀ i, C.frob p ∈ U i}.Infinite :=
     hInf.mono (by
       intro p hp
       refine ⟨hp.1, ?_⟩
-      have hmem : quotientCondition N Uall (C.frob p : G ⧸ N) :=
-        quotientCondition_conjInvariant N hUall_conj hp.2 hcond
-      have hfrobUall : C.frob p ∈ Uall := hmem (C.frob p) rfl
+      have hfrobUall : C.frob p ∈ Uall :=
+        frob_mem_of_conjClass C N hUall_conj hcond hp.2
       rw [Set.mem_iInter] at hfrobUall
-      intro i
-      exact hfrobUall i)
+      exact hfrobUall)
   obtain ⟨p, hp_inj, hp_mem⟩ := exists_injective_primes_avoiding hInf' F r
   refine ⟨p, hp_inj, ?_, ?_, ?_⟩
   · intro j
@@ -311,13 +333,17 @@ theorem ramificationIndex_one_lengthScaling
   exact Harder.lengthScaling_refl l
 
 /-- Joint selection in the unramified local situation, carrying the W01 length
-preservation statement at every selected prime. -/
+preservation statement at every selected prime.  `hbridge` is the explicit
+upstream input "unramified at `p` ⇒ relative ramification index one"; it is
+consumed at the primes actually produced by the selection, so the length
+statement is not a constant independent of the chosen primes. -/
 theorem choose_primes_unramified_length
     {G P : Type*} [Group G] [TopologicalSpace G] [ContinuousMul G] [OpenNormalBasis G]
     (C : ChebotarevInput G P)
     {O L : Type*} [CommRing O] [IsDomain O] [IsDiscreteValuationRing O]
     [CommRing L] [IsDomain L] [IsDiscreteValuationRing L] [Algebra O L]
-    (hunram : (Harder.ramificationIndex O L).toNat = 1)
+    (hbridge : ∀ p : P, C.unramified p →
+      (Harder.ramificationIndex O L).toNat = 1)
     {ι : Type*} [Fintype ι] {g : G} {U : ι → Set G}
     (hopen : ∀ i, IsOpen (U i)) (hconj : ∀ i, ConjInvariant (U i))
     (hg : ∀ i, g ∈ U i) (F : Finset P) (r : ℕ) (l : ℕ∞) :
@@ -325,10 +351,11 @@ theorem choose_primes_unramified_length
       (∀ j, C.unramified (p j)) ∧
       (∀ i j, C.frob (p j) ∈ U i) ∧
       (∀ j, p j ∉ F) ∧
-      (∀ _ : Fin r, Harder.LengthScaling (Harder.ramificationIndex O L).toNat l l) := by
+      (∀ j : Fin r, Harder.LengthScaling (Harder.ramificationIndex O L).toNat l l) := by
   obtain ⟨p, hp_inj, hp_unram, hp_open, hp_notF⟩ :=
     choose_primes_joint_open C hopen hconj hg F r
-  exact ⟨p, hp_inj, hp_unram, hp_open, hp_notF,
-    fun _ => ramificationIndex_one_lengthScaling hunram l⟩
+  refine ⟨p, hp_inj, hp_unram, hp_open, hp_notF, ?_⟩
+  intro j
+  exact ramificationIndex_one_lengthScaling (hbridge (p j) (hp_unram j)) l
 
 end Harder.Galois.ChoosePrimes
