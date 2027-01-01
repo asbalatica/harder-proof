@@ -69,9 +69,7 @@ structure CompositumPrime (Of OF O : Type*)
   P : Ideal O
   hP : P.IsPrime
   pf : Ideal Of
-  hpf : pf.IsPrime
   pF : Ideal OF
-  hpF : pF.IsPrime
   /-- `𝔓` 在两侧系数环上的收缩恰为给定素理想。 -/
   comap_f : P.comap ιf = pf
   comap_F : P.comap ιF = pF
@@ -91,6 +89,16 @@ theorem comap_prime_f : (C.P.comap C.ιf).IsPrime := by
 theorem comap_prime_F : (C.P.comap C.ιF).IsPrime := by
   letI : C.P.IsPrime := C.hP
   infer_instance
+
+/-- 两侧收缩理想的素性由 `𝔓` 的素性与收缩关系推出，不再作为未使用的
+    独立假设；这保证公共剩余域的非平凡性只依赖 `hP`。 -/
+theorem pf_prime : C.pf.IsPrime := by
+  rw [← C.comap_f]
+  exact C.comap_prime_f
+
+theorem pF_prime : C.pF.IsPrime := by
+  rw [← C.comap_F]
+  exact C.comap_prime_F
 
 theorem contraction_injective_f :
     Function.Injective (residueContraction C.ιf C.P) :=
