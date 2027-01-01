@@ -156,6 +156,12 @@ namespace HeckeMomentData
 variable {Kel : Type*} [Fintype Kel] [DecidableEq Kel] {m : ℕ} {v : P → k}
   (H : HeckeMomentData k P Kel m v)
 
+/-- 矩目标的维数 `m + 1` 严格小于 `p`：由 `m < p - 1` 与 `p+1` 个同源核
+    的计数给出的相容性条件（§2.3.1），把 `m_lt_p` 接入实际推导。 -/
+theorem moment_target_dim_lt_p : m + 1 < H.p := by
+  have h := H.m_lt_p
+  omega
+
 /-- 除去含标记点的核后恰剩 `p` 个同源核。 -/
 theorem kernel_count_eq_p : (Finset.univ.erase H.markedKernel).card = H.p := by
   rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
