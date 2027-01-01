@@ -15,6 +15,10 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.FieldSimp
 import Lean.Elab.Tactic.Omega
 
+import Harder.Core.Weights
+import Harder.Core.Target
+import Harder.Deform.Short
+
 set_option linter.unusedSectionVars false
 set_option maxHeartbeats 600000
 
@@ -914,5 +918,91 @@ theorem common_scalar_period_ratio {B M : Type*} [AddCommGroup B] [Module K B]
   · field_simp [S.hc, hB]
 
 end BettiDeRham
+
+/-! ## 6. 与主定理见证及短权区间的接通
+
+前五节的层四整模型只使用自身的数值字段（`n`、`m = n - 2`、`pNat > n`）与格论
+输入。本节把这三个数值字段实际接到上游 Z02 的 `WeightBounds`、W03 的
+`CongruenceWitness` 与 Z06 的 `WeightInterval`：于是 §10.2 的投影分母
+`2·4·m!` 与推论 1.2 的四标号 `a+b = n-1`、`p > n` 使用同一组权与同一个
+素数，而不是两套互不相干的整数；强可除滤过的指标集也正是短权区间。 -/
+
+section WitnessCompatibility
+
+variable {O κ Form U : Type*} [CommRing O] [IsDomain O] [CommRing κ]
+  [AddCommGroup U] [Module O U]
+
+/-- 若整模型与主定理见证取同一权 `W.n = D.n`，则推论 1.2 的四标号指数和
+    `a + b = w = n - 1` 恰为 §10.2 投影分母阶乘指标加一：`w = m + 1`。
+    消费 W03 `CongruenceWitness.exponent_sum`（其内部消费 Z02 `WeightBounds`）
+    以及 W09 的 `hm` 与 `hn12`。 -/
+theorem LevelFourKS.exponent_sum_eq_m_add_one
+    (D : LevelFourKS O U) (W : Harder.CongruenceWitness O κ Form)
+    (hn : W.n = (D.n : ℤ)) :
+    ((W.a + W.b : ℕ) : ℤ) = (D.m : ℤ) + 1 := by
+  rw [W.exponent_sum, hn]
+  have hm := D.hm
+  have hn12 := D.hn12
+  omega
+
+/-- 由见证的 `p > n` 与 Z02 的一级尖形式最低权下界得 `p ≥ 13`，由此实推
+    `p ∤ 2·4·m!`：分母可逆性现在也可由主定理见证的数值前提给出，而不必
+    只依赖整模型内部另一套素数界。消费 W03 的 `hp_prime`/`hpn` 与 Z02 的
+    `prime_lower_bound_int`。 -/
+theorem LevelFourKS.witness_prime_not_dvd_denominator
+    (D : LevelFourKS O U) (W : Harder.CongruenceWitness O κ Form)
+    (hn : W.n = (D.n : ℤ)) :
+    ¬ W.p ∣ 2 * 4 * D.m.factorial := by
+  intro h
+  have hpprime : W.p.Prime := W.hp_prime
+  have hpn : W.n < (W.p : ℤ) := W.hpn
+  have hn12 : (12 : ℤ) ≤ (D.n : ℤ) := by exact_mod_cast D.hn12
+  have hp13 : (13 : ℤ) ≤ (W.p : ℤ) :=
+    Harder.prime_lower_bound_int (by simpa [hn] using hpn) hn12
+  have hmlt : D.m < W.p := by
+    have hm := D.hm
+    omega
+  have hfact : ¬ W.p ∣ D.m.factorial := by
+    intro hf
+    have hle : W.p ≤ D.m := hpprime.dvd_factorial.mp hf
+    omega
+  rcases (hpprime.dvd_mul.mp h) with h24 | hf
+  · rcases (hpprime.dvd_mul.mp h24) with h2 | h4
+    · have hle : W.p ≤ 2 := Nat.le_of_dvd (by norm_num) h2
+      omega
+    · have hle : W.p ≤ 4 := Nat.le_of_dvd (by norm_num) h4
+      omega
+  · exact hfact hf
+
+/-- Z06 的短权区间 `WeightInterval N = {i | i ≤ N}` 正是 W09 强可除滤过的
+    指标集；权反转 `i ↦ N - i` 保持该区间，故滤过相等在反转指标下仍成立。 -/
+theorem filtration_eq_of_weight_interval
+    {R V : Type*} [CommRing R] [AddCommGroup V] [Module R V]
+    (F G : ℕ → Submodule R V) (N : ℕ)
+    (h : ∀ i ≤ N, F i = G i) (i : ℕ)
+    (hi : i ∈ Harder.Deform.Short.WeightInterval N) :
+    F (N - i) = G (N - i) :=
+  h (N - i) (Harder.Deform.Short.weightInterval_reversal N hi)
+
+/-- §3 的像滤过＝饱和滤过结论与 Z06 权反转区间的组合：在 `N - i` 处同样相等。 -/
+theorem image_filtration_eq_saturated_at_reversal
+    {R K V : Type*} [CommRing R] [IsDomain R] [Field K] [Algebra R K]
+    [FaithfulSMul R K] [AddCommGroup V] [Module K V] [Module R V]
+    [IsScalarTower R K V] [IsLocalRing R] [IsNoetherian R V]
+    (ϖ : R) (p : Kˣ) (hp : (p : K) = algebraMap R K ϖ)
+    (hϖ_max : ϖ ∈ IsLocalRing.maximalIdeal R)
+    (F G : ℕ → Submodule R V) (N : ℕ)
+    (hFG : ∀ i, F i ≤ G i) (hFmono : ∀ i, F (i + 1) ≤ F i)
+    (hGmono : ∀ i, G (i + 1) ≤ G i)
+    (hGsat : ∀ i (y : V) (n : ℕ), (p : K) ^ n • y ∈ G i → y ∈ G i)
+    (hAB : scaledSup p F N = scaledSup p G N)
+    (hzero : G N = ⊥) (i : ℕ)
+    (hi : i ∈ Harder.Deform.Short.WeightInterval N) :
+    F (N - i) = G (N - i) :=
+  filtration_eq_of_weight_interval F G N
+    (image_filtration_eq_saturated ϖ p hp hϖ_max F G N
+      hFG hFmono hGmono hGsat hAB hzero) i hi
+
+end WitnessCompatibility
 
 end Harder.Period.Integral
