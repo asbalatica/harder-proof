@@ -277,6 +277,41 @@ theorem endpoint_frozen_division_inverse (htf : ∀ x : S.L, ϖ • x = 0 → x 
     ϖ • (ShortOffDiag.divide S htf E.offDiag E.offDiag_divisible).N = E.offDiag.N :=
   mul_divideLinear S htf E.offDiag.N E.offDiag_divisible
 
+/-- 下端 `gr⁰` 端点被非对角提升杀掉：取 `E.lower` 的一个商代表 `x`，
+    由 `N_raises 0` 得 `N x ∈ F¹`，即端点类在分次商中为零。 -/
+theorem endpoint_frozen_lower (E : EndpointFrozenLift S) :
+    ∃ x : S.F 0, Submodule.Quotient.mk x = E.lower ∧
+      E.offDiag.N (x : S.L) ∈ S.F 1 := by
+  obtain ⟨x, hx⟩ := Submodule.Quotient.mk_surjective
+    ((S.F 1).comap (S.F 0).subtype) E.lower
+  exact ⟨x, hx, E.offDiag.N_raises 0 (Nat.zero_le _) (x : S.L) x.property⟩
+
+/-- 上端 `gr^w` 端点被非对角提升杀掉：`F^{w+1} = ⊥`，故端点类为零。 -/
+theorem endpoint_frozen_upper (E : EndpointFrozenLift S) :
+    ∃ x : S.F w, Submodule.Quotient.mk x = E.upper ∧
+      E.offDiag.N (x : S.L) ∈ S.F (w + 1) := by
+  obtain ⟨x, hx⟩ := Submodule.Quotient.mk_surjective
+    ((S.F (w + 1)).comap (S.F w).subtype) E.upper
+  exact ⟨x, hx, E.offDiag.N_raises w (le_refl w) (x : S.L) x.property⟩
+
+/-- 除以 `ϖ` 后的提升仍冻结两个端点，且乘回 `ϖ` 恢复原提升：
+    把 `lower`、`upper`、`offDiag_divisible` 与除法互逆结论接在一起。 -/
+theorem endpoint_frozen_division_complete (htf : ∀ x : S.L, ϖ • x = 0 → x = 0)
+    (E : EndpointFrozenLift S) :
+    (∃ x : S.F 0, Submodule.Quotient.mk x = E.lower ∧
+      (ShortOffDiag.divide S htf E.offDiag E.offDiag_divisible).N (x : S.L) ∈ S.F 1) ∧
+    (∃ x : S.F w, Submodule.Quotient.mk x = E.upper ∧
+      (ShortOffDiag.divide S htf E.offDiag E.offDiag_divisible).N (x : S.L) ∈ S.F (w + 1)) ∧
+    ϖ • (ShortOffDiag.divide S htf E.offDiag E.offDiag_divisible).N = E.offDiag.N := by
+  let A := ShortOffDiag.divide S htf E.offDiag E.offDiag_divisible
+  have hlow := endpoint_frozen_lower S E
+  have hupp := endpoint_frozen_upper S E
+  refine ⟨?_, ?_, endpoint_frozen_division_inverse S htf E⟩
+  · rcases hlow with ⟨x, hx, _⟩
+    exact ⟨x, hx, A.N_raises 0 (Nat.zero_le _) (x : S.L) x.property⟩
+  · rcases hupp with ⟨x, hx, _⟩
+    exact ⟨x, hx, A.N_raises w (le_refl w) (x : S.L) x.property⟩
+
 end FilteredLattice
 
 end OffDiagonal
