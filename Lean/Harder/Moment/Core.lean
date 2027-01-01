@@ -178,6 +178,47 @@ theorem U_moment_eq_sum_all_kernels :
   rw [H.U_moment_eq_sum_kernels, ← Finset.sum_erase_add _ _ (Finset.mem_univ H.markedKernel)]
   rw [H.markedKernel_zero, add_zero]
 
+/-- 逐核等变的存在量词取出的目标侧算子；这是 `T_equiv` 的具体化。 -/
+noncomputable def Ta_of_T_equiv (a : Kel) :
+    (Fin (m + 1) → k) →ₗ[k] (Fin (m + 1) → k) :=
+  Classical.choose (H.T_equiv a)
+
+lemma Ta_of_T_equiv_spec (a : Kel) :
+    (H.Ta_of_T_equiv a).comp (momentMap m v) = (momentMap m v).comp (H.T a) :=
+  Classical.choose_spec (H.T_equiv a)
+
+/-- 由其余 `p` 个核的诱导算子求和构造 `U_p` 的目标侧算子。 -/
+noncomputable def Up_of_T_equiv :
+    (Fin (m + 1) → k) →ₗ[k] (Fin (m + 1) → k) :=
+  ∑ a ∈ Finset.univ.erase H.markedKernel, H.Ta_of_T_equiv a
+
+/-- `U_equiv` 不是独立前提：由 `T_equiv`、`Up_relation` 与
+    `markedKernel_zero` 实际构造目标侧 `U_p` 算子并证明等变性。
+    这把「全体 Hecke 算子相容性」中 p 处的存在量词消去。 -/
+theorem U_equiv_of_T_equiv :
+    ∃ Up : (Fin (m + 1) → k) →ₗ[k] (Fin (m + 1) → k),
+      Up.comp (momentMap m v) = (momentMap m v).comp H.U := by
+  refine ⟨H.Up_of_T_equiv, ?_⟩
+  apply LinearMap.ext
+  intro f
+  have hU := LinearMap.congr_fun H.U_moment_eq_sum_kernels f
+  rw [LinearMap.comp_apply, hU]
+  change (∑ a ∈ Finset.univ.erase H.markedKernel, H.Ta_of_T_equiv a)
+      ((momentMap m v) f) =
+    (∑ a ∈ Finset.univ.erase H.markedKernel, (momentMap m v).comp (H.T a)) f
+  simp only [LinearMap.sum_apply, LinearMap.comp_apply]
+  apply Finset.sum_congr rfl
+  intro a ha
+  exact LinearMap.congr_fun (H.Ta_of_T_equiv_spec a) f
+
+/-- 含标记点核的诱导算子在矩像上为零：逐核等变与 `markedKernel_zero`
+    一起消去第 `p+1` 个核。 -/
+theorem Ta_marked_zero_on_moment_image (f : P → k) :
+    (H.Ta_of_T_equiv H.markedKernel) (momentMap m v f) = 0 := by
+  have h := LinearMap.congr_fun (H.Ta_of_T_equiv_spec H.markedKernel) f
+  have h0 := LinearMap.congr_fun H.markedKernel_zero f
+  simpa only [LinearMap.comp_apply, LinearMap.zero_apply, map_zero] using h.trans h0
+
 /-- 由矩映射满射推出诱导同源算子的唯一性。 -/
 theorem induced_T_unique (hM : Function.Surjective (momentMap m v)) {a : Kel}
     {F G : (Fin (m + 1) → k) →ₗ[k] (Fin (m + 1) → k)}
