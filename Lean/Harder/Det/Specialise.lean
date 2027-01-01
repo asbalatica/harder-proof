@@ -145,6 +145,20 @@ theorem detVal_base_change {L : Type*} [CommRing L] [IsDomain L]
   · unfold detVal
     rw [hvL, nsmul_eq_mul, ENat.toNat_mul, ENat.toNat_natCast]
 
+/-- W01 的 `LengthScaling` 在分歧基变换下的具体实例：`detVal (algebraMap O L a)`
+    是 `detVal a` 的 `e` 倍，其中 `e = (ramificationIndex O L).toNat`。
+    这把 W01 的抽象长度换基关系接到 W11 的行列式赋值换基定理，
+    而不是让 `LengthScaling` 停留在没有下游消费者的孤儿接口。 -/
+theorem detVal_lengthScaling {L : Type*} [CommRing L] [IsDomain L]
+    [IsDiscreteValuationRing L] [Algebra O L]
+    (a : O) (ha : a ≠ 0) :
+    Harder.LengthScaling ((Harder.ramificationIndex O L).toNat)
+      ((detVal a : ℕ) : ℕ∞) ((detVal (algebraMap O L a) : ℕ) : ℕ∞) := by
+  obtain ⟨n, hn, hL⟩ := detVal_base_change (L := L) a ha
+  rw [hn, hL]
+  simpa [Nat.mul_comm] using
+    (Harder.lengthScaling_ofNat ((Harder.ramificationIndex O L).toNat) n)
+
 end InverseDeterminant
 
 /-! ## 2. 临界区间的阶乘单位、符号与非消失 -/
