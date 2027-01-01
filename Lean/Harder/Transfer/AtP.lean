@@ -146,23 +146,25 @@ theorem extra_factors_one_of_short_witness {O κ Form : Type*} [CommRing O] [Com
 /-- `ℓ = p` 时剩余特征为 `p`，故 `u = v = 0`；由退化晶体多项式实际构造
     `SpinCongruent p`。这与 W01 的 `targetPoly` 允许零根一致（W03 316–322 行）。 -/
 theorem spinCongruent_at_p {O κ Form : Type*} [CommRing O] [CommRing κ]
+    (spinL : Harder.SpinModel κ Form)
     (W : Harder.CongruenceWitness O κ Form)
-    (hκ : W.φ (W.p : O) = 0)
-    (hspin : W.spin W.p = (Harder.targetPoly (W.c W.p) 0 0).map W.φ) :
-    W.SpinCongruent W.p := by
+    (hspin : spinL W.form W.p = (Harder.targetPoly (W.c W.p) 0 0).map W.φ) :
+    W.SpinCongruent spinL W.p := by
+  have hκ : W.φ (W.p : O) = 0 := by simpa using W.residue_char_p
   unfold Harder.CongruenceWitness.SpinCongruent Harder.IsSpinLift
   rw [hspin, Harder.targetPoly_map, Harder.targetPoly_map]
   simp [map_pow, hκ, Nat.ne_of_gt W.a_pos, Nat.ne_of_gt W.b_pos]
 
 /-- 域外同余加 `p` 处同余，仍是同一个见证（不重新取 `∃ F, ∃ P`）。 -/
-def AwayWithAtP (O κ Form : Type*) [CommRing O] [CommRing κ] (p : ℕ) : Prop :=
+def AwayWithAtP (O κ Form : Type*) [CommRing O] [CommRing κ]
+    (spinL : Harder.SpinModel κ Form) (p : ℕ) : Prop :=
   ∃ W : Harder.CongruenceWitness O κ Form, W.p = p ∧
-    (∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent ℓ) ∧ W.SpinCongruent p
+    (∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent spinL ℓ) ∧ W.SpinCongruent spinL p
 
 /-- 补上 `p` 后得到 W03 的 `AllPrimes`，见证不变。 -/
 theorem allPrimes_of_awayWithAtP {O κ Form : Type*} [CommRing O] [CommRing κ]
-    {p : ℕ} (h : AwayWithAtP O κ Form p) :
-    Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) p := by
+    (spinL : Harder.SpinModel κ Form) {p : ℕ} (h : AwayWithAtP O κ Form spinL p) :
+    Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) spinL p := by
   rcases h with ⟨W, hWp, haway, hp⟩
   refine ⟨W, hWp, ?_⟩
   intro ℓ
@@ -172,20 +174,20 @@ theorem allPrimes_of_awayWithAtP {O κ Form : Type*} [CommRing O] [CommRing κ]
 
 /-- 全素数同余当然给出域外加 `p` 的形式，仍用 W03 同一见证。 -/
 theorem awayWithAtP_of_allPrimes {O κ Form : Type*} [CommRing O] [CommRing κ]
-    {p : ℕ}
-    (h : Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) p) :
-    AwayWithAtP O κ Form p := by
+    (spinL : Harder.SpinModel κ Form) {p : ℕ}
+    (h : Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) spinL p) :
+    AwayWithAtP O κ Form spinL p := by
   rcases h with ⟨W, hWp, hall⟩
   exact ⟨W, hWp, fun ℓ _ => hall ℓ, hall p⟩
 
 /-- 对原见证补上 `p` 处同余：域外同余与晶体多项式已足，见证 `(F, 𝔓)` 不变。 -/
 theorem complete_at_p {O κ Form : Type*} [CommRing O] [CommRing κ]
+    (spinL : Harder.SpinModel κ Form)
     (W : Harder.CongruenceWitness O κ Form)
-    (hκ : W.φ (W.p : O) = 0)
-    (hspin : W.spin W.p = (Harder.targetPoly (W.c W.p) 0 0).map W.φ)
-    (haway : ∀ ℓ : ℕ, ℓ ≠ W.p → W.SpinCongruent ℓ) :
-    Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) W.p :=
-  allPrimes_of_awayWithAtP ⟨W, rfl, haway, spinCongruent_at_p W hκ hspin⟩
+    (hspin : spinL W.form W.p = (Harder.targetPoly (W.c W.p) 0 0).map W.φ)
+    (haway : ∀ ℓ : ℕ, ℓ ≠ W.p → W.SpinCongruent spinL ℓ) :
+    Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) spinL W.p :=
+  allPrimes_of_awayWithAtP spinL ⟨W, rfl, haway, spinCongruent_at_p spinL W hspin⟩
 
 /-- 素理想收缩到 `Q(f)Q(F)` 的两侧系数环：`p` 落在两侧收缩理想与 `𝔓` 中，
     两侧收缩剩余域单射入同一公共剩余域，且公共剩余域特征为 `p`（W03 116–124 行）。 -/
@@ -235,17 +237,20 @@ theorem contraction_compatible_of_sub_mem {Of OF O : Type*}
     系数环，收缩剩余环均为特征 `p`，且收缩嵌入单射。 -/
 theorem complete_witness_contracted {Of OF O κ Form : Type*}
     [CommRing Of] [CommRing OF] [CommRing O] [IsDomain O] [CommRing κ]
+    (spinL : Harder.SpinModel κ Form)
     (C : Harder.CompositumPrime Of OF O)
     (W : Harder.CongruenceWitness O κ Form) (hWp : W.p = C.p)
-    (hκ : W.φ (W.p : O) = 0)
-    (hspin : W.spin W.p = (Harder.targetPoly (W.c W.p) 0 0).map W.φ)
-    (haway : ∀ ℓ : ℕ, ℓ ≠ W.p → W.SpinCongruent ℓ) :
-    Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) W.p ∧
+    (hspin : spinL W.form W.p = (Harder.targetPoly (W.c W.p) 0 0).map W.φ)
+    (haway : ∀ ℓ : ℕ, ℓ ≠ W.p → W.SpinCongruent spinL ℓ) :
+    Harder.CongruenceWitness.AllPrimes (O := O) (κ := κ) (Form := Form) spinL W.p ∧
       (W.p : Of ⧸ C.pf) = 0 ∧ (W.p : OF ⧸ C.pF) = 0 ∧
       Function.Injective (Harder.residueContraction C.ιf C.P) ∧
-      Function.Injective (Harder.residueContraction C.ιF C.P) := by
-  refine ⟨complete_at_p W hκ hspin haway, ?_, ?_,
-    C.contraction_injective_f, C.contraction_injective_F⟩
+      Function.Injective (Harder.residueContraction C.ιF C.P) ∧
+      ringChar C.ResidueField = C.p ∧ (W.critical.s : ℤ) = (W.b : ℤ) + 1 := by
+  have hcomp := Harder.CongruenceWitness.compositum_residue_compatible C W hWp
+  refine ⟨complete_at_p spinL W hspin haway, ?_, ?_,
+    C.contraction_injective_f, C.contraction_injective_F,
+    hcomp.2.2.2, W.critical_point_eq_b_add_one⟩
   · simpa [hWp] using residue_char_contracted_f C
   · simpa [hWp] using residue_char_contracted_F C
 
