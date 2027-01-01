@@ -123,6 +123,28 @@ theorem p_mem_P : (C.p : O) ∈ C.P := by
 theorem residue_char : (C.p : C.ResidueField) = 0 := by
   exact Ideal.Quotient.eq_zero_iff_mem.mpr C.p_mem_P
 
+/-- 特征恰为 `p`（而非只证 `(p : O⧸𝔓) = 0`）：由 `𝔓` 为真素理想得
+    剩余域非平凡，故 `ringChar` 不可能是 `1`；`p` 为素数则 `ringChar | p`
+    的因子只能是 `1` 或 `p`。这排除了特征 `1` 的平凡商环。 -/
+theorem residue_char_exact : ringChar C.ResidueField = C.p := by
+  letI : C.P.IsPrime := C.hP
+  have hdiv : ringChar C.ResidueField ∣ C.p :=
+    (ringChar.spec C.ResidueField C.p).mp C.residue_char
+  rcases C.hp.eq_one_or_self_of_dvd (ringChar C.ResidueField) hdiv with h | h
+  · exfalso
+    have hdiv1 : ringChar C.ResidueField ∣ 1 := by
+      rw [h]
+    have h10 : ((1 : ℕ) : C.ResidueField) = 0 :=
+      (ringChar.spec C.ResidueField 1).mpr hdiv1
+    have h01 : (0 : C.ResidueField) = 1 := by simpa using (Eq.symm h10)
+    exact C.residue_nontrivial h01
+  · exact h
+
+/-- 特征恰为 `p` 的 `CharP` 实例形式。 -/
+theorem residue_charP : CharP C.ResidueField C.p := by
+  rw [← C.residue_char_exact]
+  exact ringChar.charP C.ResidueField
+
 /-- 两侧收缩到同一公共剩余域的相容性。 -/
 theorem contraction_compatible (x : Of) (y : OF) :
     residueContraction C.ιf C.P (Ideal.Quotient.mk (C.P.comap C.ιf) x) =
@@ -203,9 +225,17 @@ end CriticalValueData
 
 /-! ## 3. 同一见证的全素数同余、域外同余与遗忘映射 -/
 
-/-- 主定理见证的共同数据：固定椭圆形式 `f`、Siegel 形式 `F`、系数合成域的
-上方素理想 `𝔓`、整自旋多项式模型与公共剩余域上的约化。所有量词都放在
-见证之后，保证全素数同余与域外同余使用同一对 `(F, 𝔓)`。 -/
+/-- 固定在见证量词之外的自旋 L 因子：给定 Siegel 形式 `F` 与素数 `ℓ`，
+    给出 `L_ℓ(X,F,Spin)` 在公共剩余域上的约化。它不是 `CongruenceWitness`
+    的字段，`∃ W` 不能重新选择它，因此同余不是可平凡满足的重述。 -/
+abbrev SpinModel (κ Form : Type*) [Semiring κ] := Form → ℕ → Polynomial κ
+
+/-- 主定理见证的共同数据：固定椭圆形式 `f` 的 Hecke 系数 `c`、Siegel 形式
+    `F = form`、上方素理想在系数环上的收缩 `pIdeal`、临界值数据与剩余域上的
+    约化 `φ`。推论 1.2 的 `(eq:harderdata)` 两个假设都在见证中：`p > n`
+    由 `hpn` 给出，`𝔭 | Lalg(b+1,f)`（等价于 `L_𝔭 > 0`）由 `Lp_divides`
+    给出。所有量词都放在见证之后，保证全素数同余与域外同余使用同一对
+    `(F, 𝔓)`；素数下方的解析与自守输入仍保留为显式命题参数。 -/
 structure CongruenceWitness (O κ Form : Type*) [CommRing O] [CommRing κ] where
   φ : O →+* κ
   form : Form
@@ -219,48 +249,79 @@ structure CongruenceWitness (O κ Form : Type*) [CommRing O] [CommRing κ] where
   /-- 四标号指数与权范围对齐，不再是与同余对象无关的独立自然数。 -/
   ha : (a : ℤ) = Harder.WeightBounds.a n t
   hb : (b : ℤ) = Harder.WeightBounds.b n t
-  spin : ℕ → κ[X]
   p : ℕ
+  hp_prime : p.Prime
+  /-- `(eq:harderdata)` 第一个假设 `p_𝔭 > 2k+j-2 = n`。 -/
+  hpn : n < (p : ℤ)
+  /-- `𝔭`：系数环上由 `𝔓` 收缩得到的素理想，也是 `φ` 的核。 -/
+  pIdeal : Ideal O
+  h_pIdeal_prime : pIdeal.IsPrime
+  ker_eq : RingHom.ker φ = pIdeal
+  p_mem_pIdeal : (p : O) ∈ pIdeal
+  /-- 临界值代数分子 `Lalg(k+j,f)` 与整周期生成元 `Ω`。 -/
+  critical : CriticalValueData O
+  /-- 临界点 `s` 即 `t = k+j = b+1`。 -/
+  critical_s : (critical.s : ℤ) = t
+  /-- `(eq:harderdata)` 第二个假设 `𝔭 | Lalg/Ω`，等价于 `L_𝔭 > 0`。 -/
+  Lp_divides : CriticalValueData.PeriodDivides pIdeal critical
 
 namespace CongruenceWitness
 
 variable {O κ Form : Type*} [CommRing O] [CommRing κ]
 
-/-- 单个素数 `ℓ` 处的自旋 `L` 因子同余：约化自旋多项式等于
-`targetPoly (c ℓ) (ℓ^a) (ℓ^b)` 在公共剩余域的像，含 `ℓ = p`。 -/
-def SpinCongruent (W : CongruenceWitness O κ Form) (ℓ : ℕ) : Prop :=
-  IsSpinLift W.φ (W.c ℓ) ((ℓ : O) ^ W.a) ((ℓ : O) ^ W.b) (W.spin ℓ)
+/-- 单个素数 `ℓ` 处的自旋 `L` 因子同余：`F` 的（外部固定的）约化自旋
+    多项式等于 `targetPoly (c ℓ) (ℓ^a) (ℓ^b)` 在公共剩余域的像，含 `ℓ = p`。 -/
+def SpinCongruent (W : CongruenceWitness O κ Form)
+    (spinL : SpinModel κ Form) (ℓ : ℕ) : Prop :=
+  IsSpinLift W.φ (W.c ℓ) ((ℓ : O) ^ W.a) ((ℓ : O) ^ W.b) (spinL W.form ℓ)
 
-/-- 全素数同余（量词顺序 `∃ W, W.p = p ∧ ∀ ℓ, ...`）。 -/
-def AllPrimes (p : ℕ) : Prop :=
-  ∃ W : CongruenceWitness O κ Form, W.p = p ∧ ∀ ℓ : ℕ, W.SpinCongruent ℓ
+/-- 展开同余：左边是自旋 L 因子本身，右边是整自旋目标多项式的约化。 -/
+theorem spinCongruent_iff (W : CongruenceWitness O κ Form)
+    (spinL : SpinModel κ Form) (ℓ : ℕ) :
+    W.SpinCongruent spinL ℓ ↔
+      spinL W.form ℓ =
+        (Harder.targetPoly (W.c ℓ) ((ℓ : O) ^ W.a) ((ℓ : O) ^ W.b)).map W.φ := by
+  rfl
 
-/-- 域外同余：只要求 `ℓ ≠ p`，与全素数同余共用同一个见证。 -/
-def Away (p : ℕ) : Prop :=
-  ∃ W : CongruenceWitness O κ Form, W.p = p ∧ ∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent ℓ
+/-- 公共剩余域的剩余特征为 `p`：由 `ker φ = 𝔭` 与 `p ∈ 𝔭` 推出，
+    不是额外假设，也不需要 `κ` 是域。 -/
+theorem residue_char_p (W : CongruenceWitness O κ Form) : (W.p : κ) = 0 := by
+  have h := W.p_mem_pIdeal
+  rw [← W.ker_eq, RingHom.mem_ker] at h
+  simpa using h
+
+/-- 全素数同余（量词顺序 `∃ W, W.p = p ∧ ∀ ℓ, ...`，`spinL` 固定在外部）。 -/
+def AllPrimes (spinL : SpinModel κ Form) (p : ℕ) : Prop :=
+  ∃ W : CongruenceWitness O κ Form, W.p = p ∧ ∀ ℓ : ℕ, W.SpinCongruent spinL ℓ
+
+/-- 域外同余：只要求 `ℓ ≠ p`，与全素数同余共用同一个见证与同一个 `spinL`。 -/
+def Away (spinL : SpinModel κ Form) (p : ℕ) : Prop :=
+  ∃ W : CongruenceWitness O κ Form, W.p = p ∧
+    ∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent spinL ℓ
 
 /-- 遗忘映射：`∀ ℓ` 的同余直接给出 `∀ ℓ ≠ p` 的同余，见证 `(F, 𝔓)` 不变。 -/
-theorem forget_all_primes {p : ℕ} (h : AllPrimes (O := O) (κ := κ) (Form := Form) p) :
-    Away (O := O) (κ := κ) (Form := Form) p := by
+theorem forget_all_primes {p : ℕ} {spinL : SpinModel κ Form}
+    (h : AllPrimes (O := O) (κ := κ) (Form := Form) spinL p) :
+    Away (O := O) (κ := κ) (Form := Form) spinL p := by
   rcases h with ⟨W, hWp, hℓ⟩
   exact ⟨W, hWp, fun ℓ _ => hℓ ℓ⟩
 
 /-- 遗忘映射保留见证的强形式：同时输出全素数与域外同余。 -/
-theorem forget_all_primes_same_witness {p : ℕ}
-    (h : AllPrimes (O := O) (κ := κ) (Form := Form) p) :
+theorem forget_all_primes_same_witness {p : ℕ} {spinL : SpinModel κ Form}
+    (h : AllPrimes (O := O) (κ := κ) (Form := Form) spinL p) :
     ∃ W : CongruenceWitness O κ Form, W.p = p ∧
-      (∀ ℓ : ℕ, W.SpinCongruent ℓ) ∧
-      (∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent ℓ) := by
+      (∀ ℓ : ℕ, W.SpinCongruent spinL ℓ) ∧
+      (∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent spinL ℓ) := by
   rcases h with ⟨W, hWp, hℓ⟩
   exact ⟨W, hWp, hℓ, fun ℓ _ => hℓ ℓ⟩
 
 /-- 由全素数同余取一次项，得推论 1.2 的 Hecke 特征值同余。 -/
-theorem coeff_one_eq (W : CongruenceWitness O κ Form) {ℓ : ℕ}
-    (hℓ : W.SpinCongruent ℓ) :
-    (W.spin ℓ).coeff 1 =
+theorem coeff_one_eq (W : CongruenceWitness O κ Form) (spinL : SpinModel κ Form)
+    {ℓ : ℕ} (hℓ : W.SpinCongruent spinL ℓ) :
+    (spinL W.form ℓ).coeff 1 =
       -(W.φ (W.c ℓ) + W.φ ((ℓ : O) ^ W.a) + W.φ ((ℓ : O) ^ W.b)) :=
   Harder.isSpinLift_coeff_one W.φ (W.c ℓ) ((ℓ : O) ^ W.a)
-    ((ℓ : O) ^ W.b) (W.spin ℓ) hℓ
+    ((ℓ : O) ^ W.b) (spinL W.form ℓ) hℓ
 
 /-- 见证的指数为正（由权范围的 `a ≥ 1`、`b > 0` 推出）。 -/
 theorem a_pos (W : CongruenceWitness O κ Form) : 0 < W.a := by
@@ -294,32 +355,83 @@ theorem exponent_order (W : CongruenceWitness O κ Form) :
     have : (W.b : ℤ) < ((W.a + W.b : ℕ) : ℤ) := by simpa [hsum] using h
     exact_mod_cast this
 
-/-- `p > n` 且权至少 12 时，一级尖形式最低权给出 `p ≥ 13`。 -/
-theorem p_ge_13 (W : CongruenceWitness O κ Form)
-    (hpn : W.n < (W.p : ℤ)) (hn : (12 : ℤ) ≤ W.n) :
+/-- `p > n` 且权至少 12 时，一级尖形式最低权给出 `p ≥ 13`；`hpn` 在此被消费。 -/
+theorem p_ge_13 (W : CongruenceWitness O κ Form) (hn : (12 : ℤ) ≤ W.n) :
     (13 : ℤ) ≤ (W.p : ℤ) :=
-  Harder.prime_lower_bound_int (p := (W.p : ℤ)) (n := W.n) hpn hn
+  Harder.prime_lower_bound_int (p := (W.p : ℤ)) (n := W.n) W.hpn hn
+
+/-- `p` 是素数，故 `p ≠ 0` 且 `2 ≤ p`。 -/
+theorem p_ne_zero (W : CongruenceWitness O κ Form) : W.p ≠ 0 := W.hp_prime.ne_zero
+theorem p_ge_two (W : CongruenceWitness O κ Form) : 2 ≤ W.p := W.hp_prime.two_le
 
 /-- 二次项系数：`2 ℓ^w + c ℓ (ℓ^a + ℓ^b)`，其中 `w = a + b` 由见证的权数据确定。 -/
-theorem coeff_two_eq (W : CongruenceWitness O κ Form) {ℓ : ℕ}
-    (hℓ : W.SpinCongruent ℓ) :
-    (W.spin ℓ).coeff 2 =
+theorem coeff_two_eq (W : CongruenceWitness O κ Form) (spinL : SpinModel κ Form)
+    {ℓ : ℕ} (hℓ : W.SpinCongruent spinL ℓ) :
+    (spinL W.form ℓ).coeff 2 =
       2 * W.φ ((ℓ : O) ^ (W.a + W.b)) +
         W.φ (W.c ℓ) * (W.φ ((ℓ : O) ^ W.a) + W.φ ((ℓ : O) ^ W.b)) := by
   rw [Harder.isSpinLift_coeff W.φ (W.c ℓ) ((ℓ : O) ^ W.a)
-    ((ℓ : O) ^ W.b) (W.spin ℓ) hℓ 2, Harder.targetPoly_coeff_two]
+    ((ℓ : O) ^ W.b) (spinL W.form ℓ) hℓ 2, Harder.targetPoly_coeff_two]
   simp only [map_add, map_mul, map_pow, map_ofNat]
   rw [pow_add]
 
 /-- `p` 处的退化情形：剩余特征为 `p` 时 `u = v = 0`，一次项只剩负
 Hecke 特征值；与 W01 允许 `u = v = 0` 的 `targetPoly` 范围一致。 -/
-theorem coeff_one_at_p (W : CongruenceWitness O κ Form)
-    (hκ : W.φ (W.p : O) = 0) (hℓ : W.SpinCongruent W.p) :
-    (W.spin W.p).coeff 1 = -W.φ (W.c W.p) := by
-  rw [W.coeff_one_eq hℓ]
+theorem coeff_one_at_p (W : CongruenceWitness O κ Form) (spinL : SpinModel κ Form)
+    (hℓ : W.SpinCongruent spinL W.p) :
+    (spinL W.form W.p).coeff 1 = -W.φ (W.c W.p) := by
+  rw [W.coeff_one_eq spinL hℓ]
+  have hκ : W.φ (W.p : O) = 0 := by simpa using W.residue_char_p
   have ha0 : W.a ≠ 0 := Nat.ne_of_gt W.a_pos
   have hb0 : W.b ≠ 0 := Nat.ne_of_gt W.b_pos
   simp [map_pow, hκ, ha0, hb0]
+
+/-! ### 3.1 临界值数据与剩余特征：把 `(eq:harderdata)` 的两个假设接入推导 -/
+
+/-- 临界点即 `b+1 = t = k+j`，把临界值数据接到 Z02 的权范围。 -/
+theorem critical_point_eq_b_add_one (W : CongruenceWitness O κ Form) :
+    (W.critical.s : ℤ) = (W.b : ℤ) + 1 := by
+  have hs := W.critical_s
+  have hb' := W.hb
+  have hb := Harder.WeightBounds.b_eq_t_sub_one (n := W.n) (t := W.t)
+  omega
+
+/-- `𝔭 | Lalg/Ω` 且 `Ω` 为单位 ⇒ `Lalg ∈ 𝔭`。 -/
+theorem Lalg_mem_pIdeal (W : CongruenceWitness O κ Form) (hΩ : IsUnit W.critical.Ω) :
+    W.critical.Lalg ∈ W.pIdeal := by
+  rcases W.Lp_divides with ⟨q, hq, heq⟩
+  rcases hΩ with ⟨u, hu⟩
+  rw [heq, ← hu]
+  exact W.pIdeal.mul_mem_right (u : O) hq
+
+/-- `L_𝔭 > 0` 的赋值形式：在 DVR 上，若 `Ω` 是单位，则归一化赋值
+    `v(Lalg)` 严格为正；即 `𝔭 | Lalg(b+1,f)` 确有正的赋值。 -/
+theorem Lp_positive (W : CongruenceWitness O κ Form) [IsDomain O]
+    [IsDiscreteValuationRing O] (hΩ : IsUnit W.critical.Ω) :
+    0 < (IsDiscreteValuationRing.addVal O) W.critical.Lalg := by
+  have hmem := W.Lalg_mem_pIdeal hΩ
+  have hnu : ¬ IsUnit W.critical.Lalg := by
+    intro hu
+    rcases hu with ⟨u, hu⟩
+    have h1 : (1 : O) ∈ W.pIdeal := by
+      rw [← Units.inv_mul u, hu]
+      exact W.pIdeal.mul_mem_left (↑u⁻¹ : O) hmem
+    exact W.h_pIdeal_prime.ne_top ((Ideal.eq_top_iff_one W.pIdeal).mpr h1)
+  have hv : (IsDiscreteValuationRing.addVal O) W.critical.Lalg ≠ 0 := by
+    intro hv0
+    exact hnu ((IsDiscreteValuationRing.addVal_eq_zero_iff).mp hv0)
+  exact pos_iff_ne_zero.mpr hv
+
+/-- 把见证与 `CompositumPrime` 的公共剩余域接起来：同一 `p` 下的两个
+    剩余域都有特征 `p`，且公共剩余域特征恰为 `p`。 -/
+theorem compositum_residue_compatible {Of OF O κ Form : Type*}
+    [CommRing Of] [CommRing OF] [CommRing O] [IsDomain O] [CommRing κ]
+    (C : Harder.CompositumPrime Of OF O) (W : CongruenceWitness O κ Form)
+    (hWp : W.p = C.p) :
+    (C.p : Harder.CompositumPrime.ResidueField C) = 0 ∧
+      (W.p : κ) = 0 ∧ (C.p : κ) = 0 ∧ ringChar C.ResidueField = C.p := by
+  exact ⟨C.residue_char, W.residue_char_p, by simpa [← hWp] using W.residue_char_p,
+    C.residue_char_exact⟩
 
 end CongruenceWitness
 
