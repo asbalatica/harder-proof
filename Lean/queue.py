@@ -23,7 +23,7 @@ REPO_OWNER = REPO.split("/")[0]
 GRANTS = "Lean/tasks/delegations.tsv"
 API = "repos/" + REPO
 URL = "https://github.com/" + REPO
-OWNERS = {"W": "asbalatica", "Z": "zhanghaozha"}
+OWNERS = {"W": "asbalatica", "Z": "zhangkanuo"}
 BASE = "main"
 BR = "lean/"
 REPAIRS = {"REPAIRING", "REPAIR_DRAFT", "REPAIR_REVIEW"}
@@ -343,9 +343,18 @@ def submit(row, me, main, remote, history, note, partial, workdir=None, repair=F
     if workdir:
         require(root == existing_worktree(branch), "Use the registered worktree for "+branch)
         for p in META:
-            if p != "Lean/queue.py":
-                require((root/p).read_text(encoding="utf-8") == (ROOT/p).read_text(encoding="utf-8"),
+            if p == "Lean/queue.py":
+                continue
+            local = (root/p).read_text(encoding="utf-8")
+            current = (ROOT/p).read_text(encoding="utf-8")
+            if p == "Lean/tasks/Z.tsv" and local != current:
+                # An older checkout can retain its committed Z owner column.
+                # Authorization always uses the current main catalog.
+                require(local.rstrip("\r\n") == git("show", branch+":"+p),
                         "Task metadata or pins changed: "+p)
+                local = re.sub(r"^(Z[0-9]+\t)[^\t\r\n]+\t", rf"\g<1>{OWNERS['Z']}\t",
+                               local, flags=re.MULTILINE)
+            require(local == current, "Task metadata or pins changed: "+p)
 
     def task_git(*args):
         return git("-C", str(root), *args) if workdir else git(*args)

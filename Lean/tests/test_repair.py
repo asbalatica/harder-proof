@@ -201,6 +201,24 @@ class Repair(unittest.TestCase):
         self.submit(*behalf)
         self.assertIn("W01 REPAIR_DRAFT", self.cli("status"))
 
+    def test_worktree_predating_z_owner_change(self):
+        self.cli("repair", "W01")
+        path = "Lean/tasks/Z.tsv"
+        current = self.root/path
+        prior = (self.work/path).read_text(encoding="utf-8")
+        old_login = queue.OWNERS["Z"]
+        with patch.dict(queue.OWNERS, Z="new-z-login"):
+            current.write_text(prior.replace("\t"+old_login+"\t", "\tnew-z-login\t"),
+                               encoding="utf-8")
+            self.git("commit", "-am", "change Z owner")
+            self.git("push", "origin", "main")
+            (self.work/self.row["paths"][0]).write_text("-- corrected\n")
+            (self.work/path).write_text(prior.replace("Z01\t", "Z99\t"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                self.submit()
+            (self.work/path).write_text(prior, encoding="utf-8")
+            self.assertIn("test-pr", self.submit())
+
     def test_first_submission_still_needs_both_entries(self):
         self.prs.clear()
         self.git("worktree", "add", "-b", "lean/W01", str(self.work), "main")

@@ -20,7 +20,7 @@ Use your own GitHub account with write access. Follow the assigned author's
 queue unless Weijia Wang explicitly approves delegation for a specific task.
 
 Lean/tasks/W.tsv    Weijia Wang   (asbalatica)
-Lean/tasks/Z.tsv    Hao Zhang     (zhanghaozha)
+Lean/tasks/Z.tsv    Hao Zhang     (zhangkanuo)
 
 The two tables form one dependency graph. Each row gives a task ID, owner,
 paper items, prerequisites, goal and entry files relative to Lean/.
@@ -78,12 +78,12 @@ so the branch becomes an ancestor of main and status returns to DONE.
 
 Ownership and delegation apply to every repair. For an explicitly approved
 delegated repair, repeat --on-behalf-of on repair, resume and submit, e.g.
-  python Lean/queue.py repair Z02 --on-behalf-of zhanghaozha
+  python Lean/queue.py repair Z02 --on-behalf-of zhangkanuo
 
 Delegation with explicit approval
-  python Lean/queue.py claim Z01 --on-behalf-of zhanghaozha
-  python Lean/queue.py resume Z01 --on-behalf-of zhanghaozha
-  python Lean/queue.py submit Z01 --on-behalf-of zhanghaozha --note "Actual results and checks"
+  python Lean/queue.py claim Z01 --on-behalf-of zhangkanuo
+  python Lean/queue.py resume Z01 --on-behalf-of zhangkanuo
+  python Lean/queue.py submit Z01 --on-behalf-of zhangkanuo --note "Actual results and checks"
 
 These examples show three separate actions. Use the approved task ID and
 the original owner's login. An agent signed in as asbalatica may use this
@@ -97,7 +97,7 @@ Check owner, delegate and active in status. Do not take over another operator's 
 
 For any other account, Weijia Wang first approves the specific task and the
 delegate's GitHub login on main in Lean/tasks/delegations.tsv. For example,
-to let Hao Zhang handle a W task, add the ID and zhanghaozha separated by a
+to let Hao Zhang handle a W task, add the ID and zhangkanuo separated by a
 tab. Hao's agent then uses --on-behalf-of asbalatica with that ID.
 Only the fetched main table counts. Never edit the table to grant yourself
 permission. As with queue.py, anyone who can change main can change its rules.
@@ -106,13 +106,14 @@ Unqualified claim never picks a delegated task. All dependency, branch,
 write access and file restrictions still apply.
 
 Older task worktrees
-  python Lean/queue.py submit Z02 --on-behalf-of zhanghaozha --worktree ../harder-proof-Z02 --note "Actual results and checks"
+  python Lean/queue.py submit Z02 --on-behalf-of zhangkanuo --worktree ../harder-proof-Z02 --note "Actual results and checks"
 
 If the task checkout predates this tool, run status and resume from the
 updated main checkout. Run the submit example there with the registered
 worktree path and the approved ID. Omit --on-behalf-of for your own work.
-The tool checks the task branch, file scope, tables and pins. Leave the
-older queue.py in that worktree unchanged.
+The tool checks the task branch, file scope, tables and pins. If the checkout
+predates the Z account change, keep its original tables and queue.py intact.
+Run the updated main tool with --worktree. The current Z owner is zhangkanuo.
 
 Set up the Lean project in the task worktree
   python Lean/setup.py --install
