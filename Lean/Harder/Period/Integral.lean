@@ -7,6 +7,8 @@ import Mathlib.RingTheory.Nakayama
 import Mathlib.RingTheory.Noetherian.Defs
 import Mathlib.RingTheory.LocalRing.MaximalIdeal.Basic
 import Mathlib.Algebra.Group.Units.Defs
+import Mathlib.Data.Nat.Factorial.Basic
+import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.Algebra.Algebra.Basic
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
@@ -75,10 +77,18 @@ theorem saturated_localized_eq {U : Type*} [AddCommGroup U] [Module O U]
 `I_KS`、局部化包含以及 `P` 的饱和性。 -/
 structure LevelFourKS (O U : Type*) [CommRing O] [IsDomain O]
     [AddCommGroup U] [Module O U] where
+  /-- 论文 §10.2 的 `m = n - 2`，其中 `n` 是权（8512、8759、8853 行）。 -/
+  n : ℕ
+  hn12 : 12 ≤ n
   m : ℕ
+  hm : m = n - 2
+  /-- 剩余特征的有理素数 `pNat`，满足 `pNat > n`，故 `pNat ≥ 13`。 -/
+  pNat : ℕ
+  hpNat : pNat.Prime
+  hpn : n < pNat
   p : O
   hp0 : p ≠ 0
-  /-- 投影分母 `2 · 4 · m!` 为可逆元（对应 `p ∤ 2·4·m!`）。 -/
+  /-- 投影分母 `2 · 4 · m!` 为可逆元（对应 `pNat ∤ 2·4·m!`）。 -/
   hdenom : IsUnit (2 * 4 * m.factorial : O)
   P : Submodule O U
   Iks : Submodule O U
@@ -100,6 +110,52 @@ lemma two_isUnit : IsUnit (2 : O) := by
   exact (IsUnit.mul_iff.mp h24).1
 
 lemma projector_denominator_unit : IsUnit (2 * 4 * D.m.factorial : O) := D.hdenom
+
+/-- `m = n - 2 < pNat`：由权上界推出阶乘小于剩余特征素数（论文 8853 行
+    `p ∤ 4n!` 的关键整数事实）。 -/
+lemma m_lt_pNat : D.m < D.pNat := by
+  calc
+    D.m = D.n - 2 := D.hm
+    _ ≤ D.n := Nat.sub_le _ _
+    _ < D.pNat := D.hpn
+
+/-- `pNat ∤ 2·4·m!`：由 `pNat > n ≥ 12` 与 `pNat ∣ m! ⇒ pNat ≤ m`
+    实际推出，不再是与素数无关的孤立假设。 -/
+lemma prime_not_dvd_denominator : ¬ D.pNat ∣ 2 * 4 * D.m.factorial := by
+  intro h
+  have hmlt := D.m_lt_pNat
+  have hn12 := D.hn12
+  have hpn := D.hpn
+  have hge13 : 13 ≤ D.pNat := by omega
+  have hfact : ¬ D.pNat ∣ D.m.factorial := by
+    intro hf
+    have hle : D.pNat ≤ D.m := D.hpNat.dvd_factorial.mp hf
+    omega
+  rcases (D.hpNat.dvd_mul.mp h) with h24 | hf
+  · rcases (D.hpNat.dvd_mul.mp h24) with h2 | h4
+    · have hle : D.pNat ≤ 2 := Nat.le_of_dvd (by norm_num) h2
+      omega
+    · have hle : D.pNat ≤ 4 := Nat.le_of_dvd (by norm_num) h4
+      omega
+  · exact hfact hf
+
+/-- 可逆分母给出的单位。 -/
+noncomputable def projectorUnit : Oˣ := D.hdenom.unit
+
+@[simp] lemma projectorUnit_val :
+    (D.projectorUnit : O) = (2 * 4 * D.m.factorial : O) :=
+  IsUnit.unit_spec D.hdenom
+
+/-- 投影子归一化标量：`u⁻¹ · (2·4·m!) = 1`。这是 `hdenom` 在
+    Kodaira–Spencer / Hecke 投影子归一化中的实际消费点。 -/
+theorem projectorUnit_inv_mul_denominator :
+    (↑D.projectorUnit⁻¹ : O) * (2 * 4 * D.m.factorial : O) = 1 := by
+  rw [← D.projectorUnit_val, Units.inv_mul]
+
+/-- 分母为单位时，除以 `2·4·m!` 是 `O` 上的可逆操作。 -/
+theorem denominator_div_cancel (x : O) :
+    (↑D.projectorUnit⁻¹ : O) * ((2 * 4 * D.m.factorial : O) * x) = x := by
+  rw [← mul_assoc, D.projectorUnit_inv_mul_denominator, one_mul]
 
 /-- 由饱和性与纯净性得到 `I_KS = P`，无需整 Hecke 投影子。 -/
 theorem ks_image_eq_compact : D.Iks = D.P :=
