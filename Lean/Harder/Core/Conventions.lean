@@ -223,7 +223,11 @@ def ResidualLabels.ofWeights {n t : ℤ} (h : Harder.WeightBounds n t) : Residua
   total := Harder.WeightBounds.a_add_b n t
 
 /-- 共同数据：三块 `A ⊕ M^{ss} ⊕ B`、四标号 `(0, a, b, w)` 与固定乘子 `ω^w`
-在一条记录中对齐，供下游 W03、W06、W08 交量使用。 -/
+在一条记录中对齐，供下游 W03、W06、W08 交量使用。
+论文约定：外块是 `A = κ(a), B = κ(b)`（故 `ω^a ω^b = ω^w`），中块是
+`M = T_f^∨` 的剩余表示（Hodge–Tate 权 `{0, w}`，`det M = ω^w`；仅在可约情形
+才有 `M^{ss} = 1 ⊕ κ(w)`）。`twistDualOne` 与 `twistDual` 独立记录
+`T^∨(1)` 与 `T^∨` 的扭转标量，不与中块 Frobenius 特征值混同。 -/
 structure ResidualData (R : Type*) [CommRing R] where
   n : ℤ
   t : ℤ
@@ -237,22 +241,39 @@ structure ResidualData (R : Type*) [CommRing R] where
   /-- `T^∨(1)` 的扭标量与 `T^∨` 的扭标量分开记录。 -/
   twistDualOne : R
   twistDual : R
-  /-- 三块 `A ⊕ M^{ss} ⊕ B` 的 Frobenius 标量：外块 `ω^0, ω^w`，
-  中块 `ω^a, ω^b`（四标号 `(0,a,b,w)` 的同一组数据）。 -/
+  /-- 三块 `A ⊕ M^{ss} ⊕ B` 的 Frobenius 标量：外块 `A = κ(a), B = κ(b)`
+  对应 `rootA, rootB`（`a + b = w` 给出 `rootA * rootB = ω^w`），
+  中块 `M` 的两个特征值对应 `middleFst, middleSnd`（权 `{0, w}`，
+  可约时为 `{1, ω^w}`）。 -/
   rootA : R
   rootB : R
   middleFst : R
   middleSnd : R
-  rootA_eq : rootA = 1
-  rootB_eq : rootB = (multiplier : R)
+  /-- 外块行列式：`ω^a * ω^b = ω^w`。 -/
+  outer_det_eq : rootA * rootB = (multiplier : R)
   /-- `a + b = w` 在行列式上的体现：外块行列式等于中块行列式。 -/
   det_compat : rootA * rootB = middleFst * middleSnd
 
 namespace ResidualData
 
-/-- 由原始权范围和固定乘子构造共同数据（扭转标量先留为参数）。 -/
+/-- 可约中块谓词：`M^{ss} = 1 ⊕ κ(w)`（或相反次序），两个特征值为 `1` 与 `ω^w`。 -/
+def IsReducibleMiddle {R : Type*} [CommRing R] (D : ResidualData R) : Prop :=
+  (D.middleFst = 1 ∧ D.middleSnd = (D.multiplier : R)) ∨
+    (D.middleFst = (D.multiplier : R) ∧ D.middleSnd = 1)
+
+/-- 可约中块的行列式为固定乘子 `ω^w`。 -/
+theorem IsReducibleMiddle.middle_det_eq_multiplier {R : Type*} [CommRing R]
+    {D : ResidualData R} (h : D.IsReducibleMiddle) :
+    D.middleFst * D.middleSnd = (D.multiplier : R) := by
+  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · rw [h1, h2, one_mul]
+  · rw [h1, h2, mul_one]
+
+/-- 由原始权范围、固定乘子、外块标量 `(rA, rB)`、中块标量 `(m₁, m₂)` 与
+独立的扭转标量 `(tDualOne, tDual)` 构造共同数据。 -/
 def ofWeights {R : Type*} [CommRing R] {n t : ℤ} (h : Harder.WeightBounds n t)
-    (μ : Rˣ) (c₁ c₀ : R) (hc : c₁ * c₀ = (μ : R)) : ResidualData R where
+    (μ : Rˣ) (rA rB m₁ m₂ tDualOne tDual : R)
+    (hAB : rA * rB = (μ : R)) (hm : m₁ * m₂ = (μ : R)) : ResidualData R where
   n := n
   t := t
   bounds := h
@@ -261,25 +282,24 @@ def ofWeights {R : Type*} [CommRing R] {n t : ℤ} (h : Harder.WeightBounds n t)
   labels_b := rfl
   labels_w := rfl
   multiplier := μ
-  twistDualOne := c₁
-  twistDual := c₀
-  rootA := 1
-  rootB := (μ : R)
-  middleFst := c₁
-  middleSnd := c₀
-  rootA_eq := rfl
-  rootB_eq := rfl
-  det_compat := by rw [one_mul]; exact hc.symm
+  twistDualOne := tDualOne
+  twistDual := tDual
+  rootA := rA
+  rootB := rB
+  middleFst := m₁
+  middleSnd := m₂
+  outer_det_eq := hAB
+  det_compat := hAB.trans hm.symm
 
 /-- 三块的行列式相容给出中块行列式等于固定乘子 `ω^w`（消费三块数据）。 -/
 theorem middle_det_eq_multiplier {R : Type*} [CommRing R] (D : ResidualData R) :
     D.middleFst * D.middleSnd = (D.multiplier : R) := by
-  rw [← D.det_compat, D.rootA_eq, D.rootB_eq, one_mul]
+  rw [← D.det_compat, D.outer_det_eq]
 
-/-- 外块行列式与中块行列式一致，且等于 `ω^w`。 -/
+/-- 外块行列式等于固定乘子 `ω^w`。 -/
 theorem outer_det_eq_multiplier {R : Type*} [CommRing R] (D : ResidualData R) :
-    D.rootA * D.rootB = (D.multiplier : R) := by
-  rw [D.rootA_eq, D.rootB_eq, one_mul]
+    D.rootA * D.rootB = (D.multiplier : R) :=
+  D.outer_det_eq
 
 /-- 固定乘子的辛相似条件：四维表示 Frobenius 矩阵对 `J` 的乘子为 `ω^w`。 -/
 def MultiplierCompatible {R : Type*} [CommRing R]
