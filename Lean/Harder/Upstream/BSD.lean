@@ -45,13 +45,22 @@ rational and dual torsion. Mirrors `Arithmetic.B` of the upstream
 formalisation. -/
 structure Arithmetic (A Ad P S : Type*) [AddCommGroup A] [AddCommGroup Ad] [Fintype P] where
   period : ℝ
-  regulator : ℝ
+  /-- The Mordell–Weil rank at which the height regulator is evaluated. -/
+  rank : ℕ
+  /-- The height-pairing matrix on a basis modulo torsion; the regulator is
+  the absolute value of its determinant (the empty determinant in rank zero). -/
+  heightMatrix : Matrix (Fin rank) (Fin rank) ℝ
   tamagawa : P → ℕ
   torsionA : ℕ
   torsionDual : ℕ
   /-- 交换对偶（上游 `Arithmetic.B` 的 dual torsion 识别）：扭结与对偶扭结
   等势，故 BSD 分母在秩零时是平方；这是上游传入的对象级数据。 -/
   torsion_dual_eq : torsionA = torsionDual
+
+/-- The regulator as the absolute height determinant. -/
+def Arithmetic.regulator {A Ad P S : Type*} [AddCommGroup A] [AddCommGroup Ad] [Fintype P]
+    (X : Arithmetic A Ad P S) : ℝ :=
+  |X.heightMatrix.det|
 
 /-- The BSD arithmetic constant `X.B`. -/
 def B {A Ad P S : Type*} [AddCommGroup A] [AddCommGroup Ad] [Fintype P]
@@ -119,19 +128,23 @@ lemma leading_term_rank_zero
   simp only [Nat.factorial_zero, Nat.cast_one, div_one, iteratedDeriv_zero]
 
 /-- The regulator at rank zero is the empty determinant, hence one. -/
-lemma regulator_rank_zero_eq_one (P Q : Fin 0 → ℝ) :
-    |(Matrix.of fun i j : Fin 0 => P i * Q j).det| = (1 : ℝ) := by
+lemma regulator_rank_zero_eq_one
+    {A Ad P S : Type*} [AddCommGroup A] [AddCommGroup Ad] [Fintype P]
+    (X : Arithmetic A Ad P S) (hr : X.rank = 0) : X.regulator = 1 := by
+  rcases X with ⟨period, rank, heightMatrix, tamagawa, torsionA, torsionDual, h⟩
+  simp only [Arithmetic.regulator] at hr ⊢
+  subst rank
   simp [Matrix.det_fin_zero]
 
 /-- At rank zero the regulator disappears and the exchange duality makes the
 torsion denominator a square. -/
 lemma B_rank_zero_square_denominator
     {A Ad P S : Type*} [AddCommGroup A] [AddCommGroup Ad] [Fintype P]
-    (X : Arithmetic A Ad P S) (hreg : X.regulator = 1) :
+    (X : Arithmetic A Ad P S) (hr : X.rank = 0) :
     B X = X.period * (Nat.card S : ℝ) / (X.torsionA : ℝ) ^ 2 *
       ∏ v : P, (X.tamagawa v : ℝ) := by
   unfold B
-  rw [hreg, X.torsion_dual_eq]
+  rw [regulator_rank_zero_eq_one X hr, X.torsion_dual_eq]
   ring
 
 /-! ## 3. Kummer–Poitou–Tate torsion Euler characteristic
