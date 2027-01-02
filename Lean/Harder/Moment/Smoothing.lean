@@ -80,11 +80,13 @@ end SmoothingIntegers
 end SmoothingIntegers
 
 /-- Kato's smoothing factor at `r_0` for the `j_0`-th monomial:
-`(c^2 - c^{r_0+1-j_0} σ_c)((d')^2 - (d')^{j_0+1} σ_{d'})`. -/
+`(c^2 - c^{r_0+1-j_0} σ_c)((d')^2 - (d')^{j_0+1} σ_{d'})`.
+The exponent of `c` is taken in `ℤ` (equivalently in the unit group of the
+field), because for `j_0 > r_0 + 1` it is negative in the paper's formula. -/
 def smoothingFactor {k : Type*} [Field k] (p c d r0 j0 : ℕ) [CharP k p]
     (σc σd : k) : k :=
-  (((c : k) ^ 2 - (c : k) ^ (r0 + 1 - j0) * σc) *
-    ((d : k) ^ 2 - (d : k) ^ (j0 + 1) * σd))
+  (((c : k) ^ 2 - (c : k) ^ ((r0 : ℤ) + 1 - (j0 : ℤ)) * σc) *
+    ((d : k) ^ 2 - (d : k) ^ ((j0 : ℤ) + 1) * σd))
 
 /-- On the chosen residue branch all powers of `c` and `d'` reduce to one;
 the smoothing factor becomes the common series `(1-σ_c)(1-σ_{d'})`, with no
@@ -409,6 +411,34 @@ lemma smoothingFactor_common (S T : Finset ι) :
   ⟨rfl, rfl⟩
 
 end SmoothedConductorSystem
+
+/-- Reduction of a smoothing scalar to a characteristic-`p` field gives the
+common factor `(1-σ_c)(1-σ_{d'})`, independently of the weight, the monomial
+index, and the auxiliary conductor. -/
+theorem reduced_smoothing_factor_common
+    {k : Type*} [Field k]
+    (D : SmoothedConductorSystem (R := R) (C := C) (ι := ι))
+    (S : SmoothingIntegers) [CharP k S.p] (ρ : R →+* k)
+    (r0 j0 : ℕ) (σc σd : k)
+    (hfactor : ρ D.smoothingFactor =
+      smoothingFactor S.p S.c S.d r0 j0 σc σd) :
+    ρ D.smoothingFactor = (1 - σc) * (1 - σd) := by
+  rw [hfactor, smoothingFactor_reduce S r0 j0]
+
+/-- Any two weight/monomial smoothing factors with the same reduction have the
+same reduced value. -/
+theorem reduced_smoothing_factor_independent
+    {k : Type*} [Field k]
+    (D : SmoothedConductorSystem (R := R) (C := C) (ι := ι))
+    (S : SmoothingIntegers) [CharP k S.p] (ρ : R →+* k)
+    (r0 j0 r1 j1 : ℕ) (σc σd : k)
+    (hfactor₀ : ρ D.smoothingFactor =
+      smoothingFactor S.p S.c S.d r0 j0 σc σd)
+    (hfactor₁ : ρ D.smoothingFactor =
+      smoothingFactor S.p S.c S.d r1 j1 σc σd) :
+    smoothingFactor S.p S.c S.d r0 j0 σc σd =
+      smoothingFactor S.p S.c S.d r1 j1 σc σd :=
+  smoothingFactor_independent_of_weight S r0 j0 r1 j1 σc σd
 
 end AuxiliarySmoothing
 
