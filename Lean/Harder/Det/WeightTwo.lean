@@ -733,19 +733,66 @@ variable {O R : Type*} [CommRing O] [IsDomain O] [IsDiscreteValuationRing O]
 
 /-- A factorization of the BSD integral line into character-coordinate
 multiplication determinants.  `coord i` is the specialised value
-`F_{λ,τ}(ζ - 1)` in the finite free `O`-algebra `R`; the total wedge
-valuation is the sum of its determinant valuations. -/
+`F_{λ,τ}(ζ - 1)` in the finite free `O`-algebra `R`.
+
+Task-card item 4 (the multiplicative-determinant factorization of the BSD
+integral line) is recorded by `wedge_eq_prod`: the wedge element generating the
+integral line is the product of the multiplication determinants of all character
+coordinates; `wedge_valuation_eq` is W14's corrected wedge-valuation identity
+applied to that generator.  These are the two explicit §5.3 literature inputs.
+The valuation identity `total_eq_sum` below is then *proved* from W11's
+`detVal_mul` by induction on the finite index set, not assumed. -/
 structure WeightTwoProductData (ι : Type*) [Fintype ι] where
   bsd : BSDLineInput
   coord : ι → R
-  total_eq_sum : bsdWedgeVal bsd =
-    ∑ i : ι, (Harder.Det.Specialise.detVal
-      (mulDet (O := O) (R := R) (coord i)) : ℤ)
+  wedge : O
+  hwedge : wedge ≠ 0
+  wedge_valuation_eq : (Harder.Det.Specialise.detVal wedge : ℤ) = bsdWedgeVal bsd
+  wedge_eq_prod : wedge = ∏ i : ι, mulDet (O := O) (R := R) (coord i)
   det_ne_zero : ∀ i, mulDet (O := O) (R := R) (coord i) ≠ 0
 
 namespace WeightTwoProductData
 
 variable {ι : Type*} [Fintype ι] (D : WeightTwoProductData (O := O) (R := R) ι)
+
+/-- W11's `detVal_mul`, iterated: the determinant valuation of a finite product
+of coordinate multiplication determinants is the sum of the valuations. -/
+lemma detVal_prod_mulDet (s : Finset ι) :
+    Harder.Det.Specialise.detVal
+        (∏ i ∈ s, mulDet (O := O) (R := R) (D.coord i)) =
+      ∑ i ∈ s, Harder.Det.Specialise.detVal
+        (mulDet (O := O) (R := R) (D.coord i)) := by
+  classical
+  refine Finset.induction_on s ?base ?step
+  · simp [Harder.Det.Specialise.detVal]
+  · intro a s ha ih
+    rw [Finset.prod_insert ha, Finset.sum_insert ha, ← ih]
+    exact Harder.Det.Specialise.detVal_mul _ _ (D.det_ne_zero a)
+      (Finset.prod_ne_zero_iff.mpr (fun i _ => D.det_ne_zero i))
+
+/-- BSD product decomposition as a theorem: the corrected wedge valuation is the
+sum of the character-coordinate determinant valuations. -/
+theorem total_eq_sum :
+    bsdWedgeVal D.bsd =
+      ∑ i : ι, (Harder.Det.Specialise.detVal
+        (mulDet (O := O) (R := R) (D.coord i)) : ℤ) := by
+  classical
+  rw [← D.wedge_valuation_eq, D.wedge_eq_prod]
+  exact_mod_cast (D.detVal_prod_mulDet Finset.univ)
+
+/-- The wedge element generating the BSD integral line is a unit: consumes the
+factorization, W14's corrected identity and W11's unit criterion. -/
+theorem wedge_isUnit : IsUnit D.wedge := by
+  have hsum : (∑ i : ι, (Harder.Det.Specialise.detVal
+      (mulDet (O := O) (R := R) (D.coord i)) : ℤ)) = 0 := by
+    rw [← D.total_eq_sum, bsdWedgeVal_eq_zero]
+  have hnat : (∑ i : ι, Harder.Det.Specialise.detVal
+      (mulDet (O := O) (R := R) (D.coord i))) = 0 := by
+    exact_mod_cast hsum
+  have hv : Harder.Det.Specialise.detVal D.wedge = 0 := by
+    rw [D.wedge_eq_prod]
+    exact (D.detVal_prod_mulDet Finset.univ).trans hnat
+  exact (Harder.Det.Specialise.detVal_eq_zero_iff_unit D.wedge D.hwedge).mp hv
 
 /-- The `p`-adic determinant valuation attached to one character coordinate. -/
 noncomputable def factorVal (i : ι) : ℤ :=
