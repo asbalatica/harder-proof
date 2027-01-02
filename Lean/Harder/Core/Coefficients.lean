@@ -1,4 +1,5 @@
 import Mathlib
+import Mathlib.RingTheory.LocalRing.Length
 
 /-!
 # W01: integral coefficient rings, normalised valuations and length scaling
@@ -17,6 +18,7 @@ tasks, not introduced as an axiom.
 namespace Harder
 
 open Ideal
+open scoped TensorProduct
 
 /-! ## Normalised valuation -/
 
@@ -91,6 +93,20 @@ theorem normVal_algebraMap_zero {O L : Type*} [CommRing O] [IsDomain O]
     (IsDiscreteValuationRing.addVal L) (algebraMap O L (0 : O)) = (⊤ : ℕ∞) := by
   simp
 
+/-- In an injective local extension of DVRs the chosen uniformizer maps to a
+nonzero element, so the ramification index is finite (`≠ ⊤`). -/
+theorem ramificationIndex_ne_top {O L : Type*} [CommRing O] [IsDomain O]
+    [IsDiscreteValuationRing O] [CommRing L] [IsDomain L] [IsDiscreteValuationRing L]
+    [Algebra O L] [FaithfulSMul O L] :
+    ramificationIndex O L ≠ (⊤ : ℕ∞) := by
+  unfold ramificationIndex
+  intro htop
+  rw [IsDiscreteValuationRing.addVal_eq_top_iff] at htop
+  have hϖ := Classical.choose_spec (IsDiscreteValuationRing.exists_irreducible O)
+  apply hϖ.ne_zero
+  apply FaithfulSMul.algebraMap_injective O L
+  simpa using htop
+
 /-- `v_O(ϖ) = 1` and `v_L(ι ϖ) = e`; the second equality is the definition of
     the ramification index, and the first shows it is normalised. -/
 theorem ramificationIndex_eq_normVal_algebraMap_uniformizer
@@ -132,6 +148,33 @@ theorem length_restrictScalars_of_surjective
     [IsScalarTower S R M] (h : Function.Surjective (algebraMap S R)) :
     Module.length S M = Module.length R M :=
   Module.length_eq_of_surjective h
+
+/-- General length scaling under a flat local homomorphism of local rings:
+`ℓ_B(B ⊗_A M) = ℓ_A(M) · ℓ_B(B / m_A B)`.  This is the module-theoretic
+base-change formula behind `LengthScaling`, with the multiplier given by the
+length of the residue quotient `B / m_A B`. -/
+theorem length_scaling_baseChange_flat_local
+    {A B M : Type*} [CommRing A] [CommRing B] [IsLocalRing A] [IsLocalRing B]
+    [Algebra A B] [IsLocalHom (algebraMap A B)] [Module.Flat A B]
+    [AddCommGroup M] [Module A M] :
+    Module.length B (B ⊗[A] M) =
+      Module.length A M *
+        Module.length B
+          (B ⧸ (IsLocalRing.maximalIdeal A).map (algebraMap A B)) :=
+  IsLocalRing.length_baseChange A B M
+
+/-- The same base-change formula in the `LengthScaling` form when the residue
+quotient has finite length `e`. -/
+theorem lengthScaling_of_flat_local
+    {A B M : Type*} [CommRing A] [CommRing B] [IsLocalRing A] [IsLocalRing B]
+    [Algebra A B] [IsLocalHom (algebraMap A B)] [Module.Flat A B]
+    [AddCommGroup M] [Module A M] (e : ℕ)
+    (he : Module.length B
+      (B ⧸ (IsLocalRing.maximalIdeal A).map (algebraMap A B)) = e) :
+    LengthScaling e (Module.length A M) (Module.length B (B ⊗[A] M)) := by
+  unfold LengthScaling
+  rw [length_scaling_baseChange_flat_local (A := A) (B := B) (M := M), he, nsmul_eq_mul]
+  exact mul_comm _ _
 
 /-- Length of the quotient by a power of a uniformizer, i.e. the length
     attached to the standard integral lattice. -/
