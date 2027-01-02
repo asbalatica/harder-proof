@@ -563,6 +563,14 @@ theorem res_le_finiteSelmer (x : H1) : C.res x ∈ C.finiteSelmer := by
     exact ⟨x, rfl⟩
   exact C.no_local_invariant hb
 
+/-- `H⁰(V/T)=0` 的 Bockstein 识别：像恰为离散群的 `ϖ` 扭结。 -/
+theorem bockstein_image_eq_torsion (z : Hd) :
+    z ∈ LinearMap.range C.bockstein ↔ ϖ • z = 0 := by
+  constructor
+  · rintro ⟨y, rfl⟩
+    exact C.bockstein_torsion y
+  · exact C.bockstein_surjective_torsion z
+
 /-- 离散有限 Selmer 扭结被一致化元杀死，确为 `eq:sel` 左侧的 `ϖ` 扭结。 -/
 theorem discreteFinite_killed (z : C.discreteFinite) : ϖ • (z : Hd) = 0 :=
   C.discreteFinite_torsion (z : Hd) z.2
