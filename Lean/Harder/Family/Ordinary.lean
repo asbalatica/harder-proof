@@ -1,4 +1,8 @@
 import Mathlib.Tactic
+import Mathlib.Topology.Compactness.Compact
+import Mathlib.Algebra.Module.Submodule.Pointwise
+import Mathlib.Algebra.Module.Projective
+import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 
 import Harder.Core.Weights
 import Harder.Core.Conventions
@@ -443,17 +447,26 @@ theorem ordinary_comparison_properties :
 end OrdinaryCohomComparisonData
 
 /-- 普通尖复形的控制、有限投射与层三下降的综合接口。 -/
-structure OrdinaryCuspComplexData where
-  finiteDimensionalCohom : Prop
-  finite_dimensional_cohom : finiteDimensionalCohom
-  finiteProjective : Prop
-  finite_projective : finiteProjective
-  levelThreeDescent : Prop
-  level_three_descent : levelThreeDescent
+structure OrdinaryCuspComplexData (Λ k C C3 H : Type*)
+    [CommRing Λ] [Field k]
+    [AddCommGroup C] [Module Λ C]
+    [AddCommGroup C3] [Module Λ C3]
+    [AddCommGroup H] [Module k H] where
+  finite_dimensional_cohom : FiniteDimensional k H
+  finite_complex : Module.Finite Λ C
+  projective_complex : Module.Projective Λ C
+  levelThreeEquiv : C3 ≃ₗ[Λ] C
 
-theorem ordinary_cusp_complex_control (D : OrdinaryCuspComplexData) :
-    D.finiteDimensionalCohom ∧ D.finiteProjective ∧ D.levelThreeDescent :=
-  ⟨D.finite_dimensional_cohom, D.finite_projective, D.level_three_descent⟩
+theorem ordinary_cusp_complex_control
+    {Λ k C C3 H : Type*} [CommRing Λ] [Field k]
+    [AddCommGroup C] [Module Λ C]
+    [AddCommGroup C3] [Module Λ C3]
+    [AddCommGroup H] [Module k H]
+    (D : OrdinaryCuspComplexData Λ k C C3 H) :
+    FiniteDimensional k H ∧ Module.Finite Λ C ∧
+      Module.Projective Λ C ∧ Nonempty (C3 ≃ₗ[Λ] C) :=
+  ⟨D.finite_dimensional_cohom, D.finite_complex,
+    D.projective_complex, ⟨D.levelThreeEquiv⟩⟩
 
 end OrdinaryComparison
 
@@ -461,60 +474,72 @@ end OrdinaryComparison
 
 section HeckeLimit
 
-/-- 有界次数共同系数域：有限生成元数给出扩域次数界，固定代数闭包中只有
-有限多个有界次数扩张；整生成元有界，故取子列得到目标权的极限特征
-（论文 7580--7591 行）。 -/
-structure BoundedDegreeLimitData (K : Type*) [Field K] where
+/-- 有界次数共同系数域：扩域次数一致有界 `fieldDeg n ≤ d0`，取严格单调子列
+使每一坐标序列在拓扑域 `K` 中收敛至目标权极限特征（论文 7580--7591 行）。 -/
+structure BoundedDegreeLimitData (K ι : Type*) [Field K] [TopologicalSpace K] where
   d0 : ℕ
-  finiteModuleGenerators : Prop
-  finite_module_generators : finiteModuleGenerators
-  fieldDegreeBound : Prop
-  field_degree_bound : finiteModuleGenerators → fieldDegreeBound
-  finitelyManyExtensions : Prop
-  finitely_many_extensions : fieldDegreeBound → finitelyManyExtensions
-  integralGeneratorsBounded : Prop
-  integral_generators_bounded : finitelyManyExtensions → integralGeneratorsBounded
-  subsequenceLimit : Prop
-  subsequence_limit : integralGeneratorsBounded → subsequenceLimit
+  fieldDeg : ℕ → ℕ
+  deg_bounded : ∀ n : ℕ, fieldDeg n ≤ d0
+  subseq : ℕ → ℕ
+  subseq_strictMono : StrictMono subseq
+  seq : ℕ → ι → K
+  limitVal : ι → K
+  converges : ∀ i : ι,
+    Filter.Tendsto (fun n => seq (subseq n) i) Filter.atTop (nhds (limitVal i))
 
-theorem bounded_degree_limit_converges {K : Type*} [Field K]
-    (D : BoundedDegreeLimitData K) :
-    D.subsequenceLimit ∧ D.finiteModuleGenerators ∧ D.fieldDegreeBound ∧
-      D.finitelyManyExtensions ∧ D.integralGeneratorsBounded :=
-  ⟨D.subsequence_limit
-      (D.integral_generators_bounded
-        (D.finitely_many_extensions
-          (D.field_degree_bound D.finite_module_generators))),
-    D.finite_module_generators,
-    D.field_degree_bound D.finite_module_generators,
-    D.finitely_many_extensions (D.field_degree_bound D.finite_module_generators),
-    D.integral_generators_bounded
-      (D.finitely_many_extensions (D.field_degree_bound D.finite_module_generators))⟩
+theorem bounded_degree_limit_converges {K ι : Type*} [Field K] [TopologicalSpace K]
+    (D : BoundedDegreeLimitData K ι) :
+    (∀ n : ℕ, D.fieldDeg n ≤ D.d0) ∧
+      StrictMono D.subseq ∧
+      ∀ i : ι, Filter.Tendsto (fun n => D.seq (D.subseq n) i) Filter.atTop (nhds (D.limitVal i)) :=
+  ⟨D.deg_bounded, D.subseq_strictMono, D.converges⟩
 
-/-- Hecke 极限向量空间：在有限忠实的局部模中取幂零根号过滤的末非零层，
-得限制字符的非零真特征向量（论文 7593--7600 行）。 -/
+/-- Hecke 极限向量空间：在非零有限忠实模中，特征标核的幂零作用
+`((ker χ)^nilpExp) • ⊤ = ⊥` 自动给出 `χ` 的非零真特征向量（论文 7593--7600 行）。 -/
 structure HeckeLimitEigenvectorData (K A M : Type*) [Field K] [CommRing A]
     [Algebra K A] [AddCommGroup M] [Module A M] [Module K M]
-    [IsScalarTower K A M] where
+    [IsScalarTower K A M] [Nontrivial M] where
   character : A →ₐ[K] K
-  eigenvector : M
-  eigenvector_ne_zero : eigenvector ≠ 0
-  eigenvector_eq : ∀ a : A, a • eigenvector = character a • eigenvector
-  nonzeroLocalisation : Prop
-  nonzero_localisation : nonzeroLocalisation
-  radicalNakayama : Prop
-  radical_nakayama : nonzeroLocalisation → M ≠ (⊥ : Submodule A M)
+  nilpExp : ℕ
+  nilpotent_ker : ((RingHom.ker character.toRingHom) ^ nilpExp) • (⊤ : Submodule A M) = ⊥
 
+/-- 取使 `(ker χ)^s • ⊤ = ⊥` 的最小指数 `s`（由 `Nontrivial M` 知 `s ≥ 1`），
+则 `(ker χ)^(s-1) • ⊤` 中的任一非零向量都是 `χ` 的真特征向量。 -/
 theorem hecke_limit_true_eigenvector
     {K A M : Type*} [Field K] [CommRing A] [Algebra K A]
     [AddCommGroup M] [Module A M] [Module K M] [IsScalarTower K A M]
+    [Nontrivial M]
     (D : HeckeLimitEigenvectorData K A M) :
-    D.eigenvector ≠ 0 ∧
-      ∀ a : A, a • D.eigenvector = D.character a • D.eigenvector ∧
-        D.nonzeroLocalisation := by
-  refine ⟨D.eigenvector_ne_zero, ?_⟩
+    ∃ v : M, v ≠ 0 ∧ ∀ a : A, a • v = D.character a • v := by
+  classical
+  let I : Ideal A := RingHom.ker D.character.toRingHom
+  have hex : ∃ s : ℕ, (I ^ s) • (⊤ : Submodule A M) = ⊥ := ⟨D.nilpExp, D.nilpotent_ker⟩
+  let s : ℕ := Nat.find hex
+  have hs : (I ^ s) • (⊤ : Submodule A M) = ⊥ := Nat.find_spec hex
+  have hs_pos : 0 < s := by
+    by_contra h0
+    have hs0 : s = 0 := by omega
+    rw [hs0, pow_zero, one_smul] at hs
+    exact (top_ne_bot : (⊤ : Submodule A M) ≠ ⊥) hs
+  have hprev_ne : (I ^ (s - 1)) • (⊤ : Submodule A M) ≠ ⊥ :=
+    Nat.find_min hex (by omega)
+  obtain ⟨v, hv_mem, hv_ne⟩ := (Submodule.ne_bot_iff _).mp hprev_ne
+  refine ⟨v, hv_ne, ?_⟩
   intro a
-  exact ⟨D.eigenvector_eq a, D.nonzero_localisation⟩
+  let b : A := a - algebraMap K A (D.character a)
+  have hb_mem : b ∈ I := by
+    change D.character.toRingHom (a - algebraMap K A (D.character a)) = 0
+    simp only [map_sub, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
+      AlgHom.commutes, Algebra.algebraMap_self, RingHom.id_apply, sub_self]
+  have hbv_mem : b • v ∈ I • ((I ^ (s - 1)) • (⊤ : Submodule A M)) :=
+    Submodule.smul_mem_smul hb_mem hv_mem
+  have hsmul_eq : I • ((I ^ (s - 1)) • (⊤ : Submodule A M)) = ⊥ := by
+    rw [← smul_assoc, smul_eq_mul, ← pow_succ', show s - 1 + 1 = s by omega]
+    exact hs
+  rw [hsmul_eq, Submodule.mem_bot] at hbv_mem
+  have hsub : a • v - D.character a • v = 0 := by
+    simpa [b, sub_smul, algebraMap_smul] using hbv_mem
+  exact sub_eq_zero.mp hsub
 
 end HeckeLimit
 
@@ -545,24 +570,28 @@ theorem jacquet_translation_nonzero (D : JacquetTranslationData (A := A) (G := G
   ⟨D.v_ne_zero, D.eigenvector.symm, D.jacquet_nonzero⟩
 
 /-- 目标权处的归一化诱导参数：`v_p(ξ_n)=(a,b)`，
-`v_p(ξ_n)+ρ_BP=-ν`，且 `a≥2` 时 Sorensen 不可约性与超特殊结论成立；
+`v_p(ξ_n)+ρ_BP=-ν`，直接消费 `JacquetTranslationData` 与具体子群
+`IwahoriSubgroup`/`HyperspecialSubgroup`；`a≥2` 时 Sorensen 不可约性与超特殊结论成立，
 `a=1` 时仅保留 Iwahori 结论（论文 7646--7669 行）。 -/
-structure JacquetSuperspecialData {n t : ℤ} (h : WeightBounds n t) where
+structure JacquetSuperspecialData {n t : ℤ} (h : WeightBounds n t)
+    (A G M : Type*) [CommRing A] [Group G] [AddCommGroup M] [Module A M] where
+  jacquet : JacquetTranslationData (A := A) (G := G) (M := M)
   xiValuation : ℤ × ℤ
   xi_eq : xiValuation = (WeightBounds.a n t, WeightBounds.b n t)
   nuValuation : ℤ × ℤ
   nu_relation : xiValuation + (-1, -2) = -nuValuation
-  jacquetNonzero : Prop
-  jacquet_nonzero : jacquetNonzero
-  ordinaryInfinityPreserved : Prop
-  ordinary_infinity_preserved : ordinaryInfinityPreserved
-  iwahoriConclusion : Prop
-  iwahori_conclusion : iwahoriConclusion
-  hyperspecialConclusion : Prop
-  hyperspecial_of_ge_two : 2 ≤ WeightBounds.a n t → hyperspecialConclusion
-  sorensenIrreducible : Prop
+  infinityWeight : ℤ × ℤ
+  infinityWeight_eq : infinityWeight = (WeightBounds.b n t + 1, WeightBounds.a n t + 2)
+  IwahoriSubgroup : Subgroup G
+  HyperspecialSubgroup : Subgroup G
+  IsIrredPrincipalSeries : ℤ → ℤ → Prop
+  iwahori_invariant : ∃ v : M, v ≠ 0 ∧ ∀ g ∈ IwahoriSubgroup, jacquet.rho g v = v
+  hyperspecial_of_ge_two :
+    2 ≤ WeightBounds.a n t →
+      ∃ v : M, v ≠ 0 ∧ ∀ g ∈ HyperspecialSubgroup, jacquet.rho g v = v
   sorensen_irreducible_of_ge_two :
-    2 ≤ WeightBounds.a n t → sorensenIrreducible
+    2 ≤ WeightBounds.a n t →
+      IsIrredPrincipalSeries (WeightBounds.a n t) (WeightBounds.b n t)
 
 /-- Sorensen 阈值：当 `a≥2,b-a≥3` 时，可约性测试中的绝对值为
 `a,b,b-a,a+b`，均严格大于一（论文 7660--7665 行）。 -/
@@ -590,26 +619,30 @@ lemma target_nu_relation (a b : ℤ) :
     ((a, b) : ℤ × ℤ) + (-1, -2) = -((1 - a, 2 - b) : ℤ × ℤ) := by
   ext <;> simp <;> ring
 
-/-- Jacquet 判据与超特殊降层的最终结论：spin 赋值集合、`a≥2` 时的
-Sorensen 阈值与超特殊结论、以及始终保留的 Iwahori 结论；`a=1` 不宣称
-超特殊。 -/
+/-- Jacquet 判据与超特殊降层的最终结论：spin 赋值集合、非零 Jacquet 余不变量、
+无穷权与 Iwahori 不向量；`a≥2` 时给出 Sorensen 阈值、超特殊不向量与不可约性，
+`a=1` 不宣称超特殊。 -/
 theorem jacquet_superspecial_conclusion {n t : ℤ} (h : WeightBounds n t)
-    (J : JacquetSuperspecialData h) :
+    {A G M : Type*} [CommRing A] [Group G] [AddCommGroup M] [Module A M]
+    (J : JacquetSuperspecialData h A G M) :
     spinSlopes (WeightBounds.w n t) (WeightBounds.a n t) (WeightBounds.b n t) =
         {0, WeightBounds.a n t, WeightBounds.b n t, WeightBounds.w n t} ∧
-      J.jacquetNonzero ∧ J.ordinaryInfinityPreserved ∧ J.iwahoriConclusion ∧
+      Harder.jacquetProj J.jacquet.rho J.jacquet.N J.jacquet.v ≠ 0 ∧
+      J.infinityWeight = (WeightBounds.b n t + 1, WeightBounds.a n t + 2) ∧
+      (∃ v : M, v ≠ 0 ∧ ∀ g ∈ J.IwahoriSubgroup, J.jacquet.rho g v = v) ∧
       (2 ≤ WeightBounds.a n t →
         (1 : ℤ) < |WeightBounds.a n t| ∧
           1 < |WeightBounds.b n t| ∧
           1 < |WeightBounds.b n t - WeightBounds.a n t| ∧
           1 < |WeightBounds.a n t + WeightBounds.b n t| ∧
-          J.hyperspecialConclusion ∧ J.sorensenIrreducible) := by
+          (∃ v : M, v ≠ 0 ∧ ∀ g ∈ J.HyperspecialSubgroup, J.jacquet.rho g v = v) ∧
+          J.IsIrredPrincipalSeries (WeightBounds.a n t) (WeightBounds.b n t)) := by
   have hw : WeightBounds.w n t = WeightBounds.a n t + WeightBounds.b n t := rfl
   have hgap : 3 ≤ WeightBounds.b n t - WeightBounds.a n t := by
     have := h.a_add_three_le_b
     omega
-  refine ⟨spin_valuations_at_target hw, J.jacquet_nonzero,
-    J.ordinary_infinity_preserved, J.iwahori_conclusion, ?_⟩
+  refine ⟨spin_valuations_at_target hw, J.jacquet.jacquet_nonzero,
+    J.infinityWeight_eq, J.iwahori_invariant, ?_⟩
   intro ha
   exact ⟨(sorensen_reducibility_thresholds ha hgap).1,
     (sorensen_reducibility_thresholds ha hgap).2.1,
