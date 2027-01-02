@@ -603,13 +603,24 @@ lemma mem_finset_sup_exists_sum {ι : Type*} [DecidableEq ι] (s : Finset ι)
         rw [Finset.sum_insert ha, hsum_s, hgsum]
         simp
 
+/-- 整环境格 `L` 内的饱和性：`y` 只遍历整格元素，不遍历整个有理空间 `V`。
+    论文中的 `G^i = D' ∩ Fil^i(D'[1/p])` 在 `D'` 中饱和；对整个 `V` 量化会
+    要求每个 `G^i` 对除以 `p` 封闭，连 `D'=R ⊂ K` 都不满足
+    （`y=p⁻¹` 满足 `p y∈R` 而 `y∉R`，见原审查 #13）。 -/
+def SaturatedInLattice (p : Kˣ) (L : Submodule R V) (G : ℕ → Submodule R V) : Prop :=
+  ∀ i (y : L) (n : ℕ), (p : K) ^ n • (y : V) ∈ G i → (y : V) ∈ G i
+
 /-- 由 `A' = B'`（强可除性与弱可容性给出 determinant 估值相等 `t_N = t_H` 之后）
-推出逐级递推 `G^i = F^i + G^{i+1} + pG^i`。 -/
+推出逐级递推 `G^i = F^i + G^{i+1} + pG^i`。`L` 是整环境格 `D'`：
+每个 `F^i ≤ G^i ≤ L`，有限生成与饱和性都只在 `L` 内使用。
+论文中「高指标项之和由相减得整」对应下面的 `hhigh_L`；饱和性只作用于
+这个组合项与低指标组合项，不对每个可能不整的有理项单独使用。 -/
 theorem saturated_step_of_scaled_sup_eq (p : Kˣ) (hp : (p : K) = algebraMap R K ϖ)
-    (F G : ℕ → Submodule R V) (N : ℕ)
+    (F G : ℕ → Submodule R V) (L : Submodule R V) (N : ℕ)
     (hFG : ∀ i, F i ≤ G i)
     (hGmono : ∀ i, G (i + 1) ≤ G i)
-    (hGsat : ∀ i (y : V) (n : ℕ), (p : K) ^ n • y ∈ G i → y ∈ G i)
+    (hGleL : ∀ i, G i ≤ L)
+    (hGsat : SaturatedInLattice p L G)
     (hAB : scaledSup p F N = scaledSup p G N) :
     ∀ i < N, G i ≤ F i ⊔ G (i + 1) ⊔ (Ideal.span {ϖ} : Ideal R) • G i := by
   intro i hi x hx
@@ -638,6 +649,11 @@ theorem saturated_step_of_scaled_sup_eq (p : Kˣ) (hp : (p : K) = algebraMap R K
       rw [this, zpow_zero, one_smul]
     rw [hfj]
     exact hf₀
+  -- 每个 `f_j ∈ F j ≤ G j ≤ L`；注意 `g_j = p^{-j} f_j` 一般不整，
+  -- 我们不要求 `g_j ∈ L`（论文中 `A' ⊆ D'[1/p]`）。
+  have hf_in_L : ∀ j ∈ Finset.range (N + 1), f j ∈ L := by
+    intro j hj
+    exact hGleL j (hFG j (hf_mem j hj))
   have hg_eq : ∀ j ∈ Finset.range (N + 1), g j = (p : K) ^ (-(j : ℤ)) • f j := by
     intro j hj
     simp only [f, dite_eq_left hj, smul_smul]
@@ -664,16 +680,6 @@ theorem saturated_step_of_scaled_sup_eq (p : Kˣ) (hp : (p : K) = algebraMap R K
   have hterm_i : term i ∈ F i := by
     dsimp [term]
     simpa using (hf_mem i hi_mem)
-  have hterm_gt : ∀ j ∈ s, i < j → term j ∈ G (i + 1) := by
-    intro j hj hlt
-    apply hGsat (i + 1) (term j) (j - i)
-    have hpow : (p : K) ^ (j - i) • term j = f j := by
-      dsimp [term]
-      rw [smul_smul, ← zpow_natCast (p : K) (j - i), ← zpow_add₀ (Units.ne_zero p)]
-      have : ((j - i : ℕ) : ℤ) + ((i : ℤ) - (j : ℤ)) = 0 := by omega
-      rw [this, zpow_zero, one_smul]
-    rw [hpow]
-    exact (hGmono_le G hGmono (by omega : i + 1 ≤ j)) (hFG j (hf_mem j hj))
   let s' : Finset ℕ := s.erase i
   let low : Finset ℕ := s'.filter (fun j => j < i)
   let high : Finset ℕ := s'.filter (fun j => ¬ j < i)
@@ -688,17 +694,7 @@ theorem saturated_step_of_scaled_sup_eq (p : Kˣ) (hp : (p : K) = algebraMap R K
       simpa [s'] using h.symm
     rw [h', hsplit_s']
     abel
-  have hhigh_mem : (∑ j ∈ high, term j) ∈ G (i + 1) := by
-    apply Submodule.sum_mem
-    intro j hj
-    have hj_s' : j ∈ s' := (Finset.mem_filter.mp hj).1
-    have hj_ne : j ≠ i := (Finset.mem_erase.mp hj_s').1
-    have hj_not : ¬ j < i := (Finset.mem_filter.mp hj).2
-    have hj_s : j ∈ s := (Finset.mem_erase.mp hj_s').2
-    have hji : i < j := by omega
-    exact hterm_gt j hj_s hji
   have hterm_i_G : term i ∈ G i := hFG i hterm_i
-  have hhigh_mem_G : (∑ j ∈ high, term j) ∈ G i := hGmono i hhigh_mem
   let lowY : V := ∑ j ∈ low, (p : K) ^ ((i : ℤ) - (j : ℤ) - 1) • f j
   have hlow_eq_p : (∑ j ∈ low, term j) = (p : K) • lowY := by
     rw [Finset.smul_sum]
@@ -718,6 +714,58 @@ theorem saturated_step_of_scaled_sup_eq (p : Kˣ) (hp : (p : K) = algebraMap R K
     rw [hlow_eq_p, hp, IsScalarTower.algebraMap_smul]
   have hx_eq : x = term i + (∑ j ∈ low, term j) + (∑ j ∈ high, term j) := by
     rw [show x = ∑ j ∈ s, term j by simpa [s, term] using hxsum, hsplit]
+  -- 低指标组合项 `lowY` 整：每项 `p^{i-j-1} f_j = ϖ^{i-j-1} f_j`，
+  -- 而 `f_j ∈ F j ≤ G j ≤ L`。不要求有理项 `g_j = p^{-j} f_j` 落格。
+  have hlowY_L : lowY ∈ L := by
+    dsimp [lowY]
+    apply Submodule.sum_mem
+    intro j hj
+    have hj_s' : j ∈ s' := (Finset.mem_filter.mp hj).1
+    have hj_s : j ∈ s := (Finset.mem_erase.mp hj_s').2
+    have hjlt : j < i := (Finset.mem_filter.mp hj).2
+    have hj_range : j ∈ Finset.range (N + 1) := by simpa [s] using hj_s
+    have hcast : ((i - j - 1 : ℕ) : ℤ) = (i : ℤ) - (j : ℤ) - 1 := by omega
+    rw [← hcast, scaleMap_pow_nat ϖ p hp (i - j - 1) (f j)]
+    exact L.smul_mem (ϖ ^ (i - j - 1)) (hf_in_L j hj_range)
+  have hlow_in_L : (∑ j ∈ low, term j) ∈ L := by
+    rw [hlow_eq]
+    exact L.smul_mem ϖ hlowY_L
+  -- 高指标项之和由 `x ∈ G^i ⊆ L`、中心项与低项作差得整（论文 §10.2）。
+  have hhigh_L : (∑ j ∈ high, term j) ∈ L := by
+    have : (∑ j ∈ high, term j) = x - term i - (∑ j ∈ low, term j) := by
+      rw [hx_eq]
+      abel
+    rw [this]
+    exact L.sub_mem (L.sub_mem (hGleL i hx) (hGleL i hterm_i_G)) hlow_in_L
+  -- 只对这个组合项使用格内饱和性：`p^{N-i}` 把每个 `p^{i-j} f_j`
+  -- 变为 `ϖ^{N-j} f_j ∈ G j ≤ G^{i+1}`。
+  have hhigh_mem : (∑ j ∈ high, term j) ∈ G (i + 1) := by
+    have hmem : ((⟨∑ j ∈ high, term j, hhigh_L⟩ : L) : V) ∈ G (i + 1) := by
+      apply hGsat (i + 1) ⟨∑ j ∈ high, term j, hhigh_L⟩ (N - i)
+      rw [Finset.smul_sum]
+      apply Submodule.sum_mem
+      intro j hj
+      have hj_s' : j ∈ s' := (Finset.mem_filter.mp hj).1
+      have hj_ne : j ≠ i := (Finset.mem_erase.mp hj_s').1
+      have hj_not : ¬ j < i := (Finset.mem_filter.mp hj).2
+      have hj_s : j ∈ s := (Finset.mem_erase.mp hj_s').2
+      have hji : i < j := by omega
+      have hj_range : j ∈ Finset.range (N + 1) := by simpa [s] using hj_s
+      have hjN : j ≤ N := by
+        have := Finset.mem_range.mp hj_range
+        omega
+      have hfjG : f j ∈ G (i + 1) :=
+        (hGmono_le G hGmono (by omega : i + 1 ≤ j)) (hFG j (hf_mem j hj_range))
+      have hcalc : (p : K) ^ (N - i) • term j = ϖ ^ (N - j) • f j := by
+        dsimp [term]
+        rw [smul_smul, ← zpow_natCast (p : K) (N - i), ← zpow_add₀ (Units.ne_zero p)]
+        have hExp : ((N - i : ℕ) : ℤ) + ((i : ℤ) - (j : ℤ)) =
+            ((N - j : ℕ) : ℤ) := by omega
+        rw [hExp, scaleMap_pow_nat ϖ p hp (N - j) (f j)]
+      rw [hcalc]
+      exact (G (i + 1)).smul_mem (ϖ ^ (N - j)) hfjG
+    simpa using hmem
+  have hhigh_mem_G : (∑ j ∈ high, term j) ∈ G i := hGmono i hhigh_mem
   have hlow_mem_G : (∑ j ∈ low, term j) ∈ G i := by
     have : (∑ j ∈ low, term j) = x - term i - (∑ j ∈ high, term j) := by
       rw [hx_eq]
@@ -725,8 +773,10 @@ theorem saturated_step_of_scaled_sup_eq (p : Kˣ) (hp : (p : K) = algebraMap R K
     rw [this]
     exact (G i).sub_mem ((G i).sub_mem hx hterm_i_G) hhigh_mem_G
   have hlowY_mem : lowY ∈ G i := by
-    apply hGsat i lowY 1
-    simpa [pow_one, ← hlow_eq_p] using hlow_mem_G
+    have hmem : ((⟨lowY, hlowY_L⟩ : L) : V) ∈ G i := by
+      apply hGsat i ⟨lowY, hlowY_L⟩ 1
+      simpa [pow_one, ← hlow_eq_p] using hlow_mem_G
+    simpa using hmem
   have hlow_mem_smul : (∑ j ∈ low, term j) ∈
       (Ideal.span {ϖ} : Ideal R) • G i := by
     rw [hlow_eq]
@@ -747,11 +797,12 @@ theorem saturated_step_of_scaled_sup_eq (p : Kˣ) (hp : (p : K) = algebraMap R K
 /-- 降归纳与 Nakayama：若逐级 `G^i = F^i + G^{i+1} + pG^i`，
 则整滤过相等 `F^i = G^i`（`0 ≤ i ≤ N`）。 -/
 theorem filtration_eq_of_step {R M : Type*} [CommRing R] [IsLocalRing R]
-    [AddCommGroup M] [Module R M] [IsNoetherian R M]
+    [AddCommGroup M] [Module R M]
     (ϖ : R) (hϖ : ϖ ∈ IsLocalRing.maximalIdeal R)
     (F G : ℕ → Submodule R M) (N : ℕ)
     (hFG : ∀ i, F i ≤ G i)
     (hFmono : ∀ i, F (i + 1) ≤ F i)
+    (hGfg : ∀ i, (G i).FG)
     (hstep : ∀ i < N, G i ≤ F i ⊔ G (i + 1) ⊔ (Ideal.span {ϖ} : Ideal R) • G i)
     (hzero : G N = ⊥) :
     ∀ i ≤ N, F i = G i := by
@@ -780,7 +831,7 @@ theorem filtration_eq_of_step {R M : Type*} [CommRing R] [IsLocalRing R]
           exact sup_le (sup_le le_sup_left (le_trans hg_le le_sup_left)) le_sup_right
         have hle : G (N - (k + 1)) ≤ F (N - (k + 1)) :=
           Submodule.le_of_le_smul_of_le_jacobson_bot
-            (IsNoetherian.noetherian (G (N - (k + 1)))) hIjac hNN
+            (hGfg (N - (k + 1))) hIjac hNN
         apply le_antisymm
         · exact hFG _
         · exact hle
@@ -788,22 +839,96 @@ theorem filtration_eq_of_step {R M : Type*} [CommRing R] [IsLocalRing R]
   have := hdesc (N - i) (Nat.sub_le N i)
   rwa [Nat.sub_sub_self hi] at this
 
-/-- 把强可除缩放等式与 Nakayama 串起来：像滤过与饱和滤过一致。 -/
+/-- 把强可除缩放等式与 Nakayama 串起来：像滤过与饱和滤过一致。
+    有限生成只施加于整环境格 `L`（`hLfg`），由此得到每个滤过子模的 `FG`；
+    绝不要求有理空间 `V` 是 Noetherian —— 一致化元在 `V` 上可逆时这会迫使
+    `V=0`（见 `noetherian_rational_ambient_forces_zero`）。 -/
 theorem image_filtration_eq_saturated
-    [IsLocalRing R] [IsNoetherian R V]
+    [IsLocalRing R] [IsNoetherianRing R]
     (p : Kˣ) (hp : (p : K) = algebraMap R K ϖ)
     (hϖ_max : ϖ ∈ IsLocalRing.maximalIdeal R)
-    (F G : ℕ → Submodule R V) (N : ℕ)
+    (F G : ℕ → Submodule R V) (L : Submodule R V) (N : ℕ)
     (hFG : ∀ i, F i ≤ G i) (hFmono : ∀ i, F (i + 1) ≤ F i)
     (hGmono : ∀ i, G (i + 1) ≤ G i)
-    (hGsat : ∀ i (y : V) (n : ℕ), (p : K) ^ n • y ∈ G i → y ∈ G i)
+    (hGleL : ∀ i, G i ≤ L)
+    (hLfg : L.FG)
+    (hGsat : SaturatedInLattice p L G)
     (hAB : scaledSup p F N = scaledSup p G N)
     (hzero : G N = ⊥) :
     ∀ i ≤ N, F i = G i := by
-  exact filtration_eq_of_step ϖ hϖ_max F G N hFG hFmono
-    (saturated_step_of_scaled_sup_eq ϖ p hp F G N hFG hGmono hGsat hAB) hzero
+  have hGfg : ∀ i, (G i).FG := fun i => Submodule.FG.of_le hLfg (hGleL i)
+  exact filtration_eq_of_step ϖ hϖ_max F G N hFG hFmono hGfg
+    (saturated_step_of_scaled_sup_eq ϖ p hp F G L N hFG hGmono hGleL hGsat hAB) hzero
 
 end StronglyDivisible
+
+/-! ### 原审查 #13 的回归检查
+
+旧版 `image_filtration_eq_saturated` 要求 `[IsNoetherian R V]` 且饱和性遍历
+整个有理空间 `V`。下面三条声明把该审查意见变成可编译的回归检查：
+(1) 一致化元在 `V` 上可逆时，旧有限生成条件经 Nakayama 迫使 `V = 0`；
+(2) 新的 `SaturatedInLattice` 在真正的非零整格 `ℤ ⊂ ℚ` 上可满足；
+(3) 同一个格上，全空间饱和性被 `y = ϖ⁻¹ = 1/2` 直接否证
+（`ϖ y = 1 ∈ ℤ` 但 `y ∉ ℤ`）。因此去掉 `L` 的限制不是弱化，而是
+把假设放到论文 §10.2 中 `Gⁱ = D' ∩ Filⁱ(D'[1/p])` 真正成立的范围。 -/
+
+/-- 回归 (1)：若对整个有理空间 `V` 要求 `IsNoetherian R V`，且
+    `p = algebraMap R K ϖ` 是 `K` 的单位（因而 `ϖ` 在 `V` 上可逆），
+    则 Nakayama 迫使 `V` 是零空间。 -/
+theorem noetherian_rational_ambient_forces_zero
+    {R K V : Type*} [CommRing R] [IsLocalRing R]
+    [Field K] [Algebra R K] [AddCommGroup V] [Module R V] [Module K V]
+    [IsScalarTower R K V] [IsNoetherian R V]
+    (ϖ : R) (hϖ : ϖ ∈ IsLocalRing.maximalIdeal R)
+    (p : Kˣ) (hp : (p : K) = algebraMap R K ϖ) : Subsingleton V := by
+  have hle : (⊤ : Submodule R V) ≤ IsLocalRing.maximalIdeal R • (⊤ : Submodule R V) := by
+    intro x _
+    let y := ((p : K)⁻¹) • x
+    have hxy : ϖ • y = x := by
+      rw [← IsScalarTower.algebraMap_smul K ϖ y, ← hp]
+      exact smul_inv_smul₀ p.ne_zero x
+    rw [← hxy]
+    exact Submodule.smul_mem_smul hϖ (Submodule.mem_top : y ∈ (⊤ : Submodule R V))
+  have ht : (⊤ : Submodule R V) = ⊥ :=
+    Submodule.eq_bot_of_le_smul_of_le_jacobson_bot
+      (I := IsLocalRing.maximalIdeal R) (N := (⊤ : Submodule R V))
+      (IsNoetherian.noetherian _) hle
+      (IsLocalRing.maximalIdeal_le_jacobson (⊥ : Ideal R))
+  have hz (x : V) : x = 0 := by
+    apply (Submodule.mem_bot R).mp
+    rw [← ht]
+    exact Submodule.mem_top
+  exact ⟨fun x y => (hz x).trans (hz y).symm⟩
+
+/-- 回归 (2)：整格 `ℤ ⊂ ℚ` 中的饱和性确实可满足（`Gⁱ = L` 时由子类型自身的
+    成员性给出），不要求 `ℚ` 作为 `ℤ`-模有限生成。 -/
+theorem saturatedInLattice_nonzero_example :
+    SaturatedInLattice (R := ℤ) (K := ℚ) (V := ℚ)
+      (Units.mk0 (2 : ℚ) (by norm_num)) (ℤ ∙ (1 : ℚ))
+      (fun _ => ℤ ∙ (1 : ℚ)) := by
+  intro i y n hy
+  exact y.2
+
+/-- 回归 (3)：全空间饱和性在同一非零整格上不成立；`y = 1/2` 被 `2` 乘回格中。 -/
+theorem global_saturation_counterexample :
+    ¬ (∀ (_i : ℕ) (y : ℚ) (n : ℕ),
+      ((Units.mk0 (2 : ℚ) (by norm_num) : ℚˣ) : ℚ) ^ n • y ∈
+        (ℤ ∙ (1 : ℚ) : Submodule ℤ ℚ) →
+      y ∈ (ℤ ∙ (1 : ℚ) : Submodule ℤ ℚ)) := by
+  intro h
+  have hm : (1 / 2 : ℚ) ∈ (ℤ ∙ (1 : ℚ) : Submodule ℤ ℚ) := by
+    apply h 0 (1 / 2 : ℚ) 1
+    simp [pow_one, Submodule.mem_span_singleton_self (1 : ℚ)]
+  rw [Submodule.mem_span_singleton] at hm
+  rcases hm with ⟨a, ha⟩
+  have ha' : (a : ℚ) = 1 / 2 := by simpa using ha
+  have ha2 : (2 * a : ℚ) = 1 := by
+    calc
+      (2 * a : ℚ) = 2 * (a : ℚ) := by norm_num
+      _ = 2 * (1 / 2 : ℚ) := by rw [ha']
+      _ = 1 := by norm_num
+  have ha2z : 2 * a = (1 : ℤ) := by exact_mod_cast ha2
+  omega
 
 /-! ## 4. 顶形式与 q 展开本原性识别整交线 -/
 
@@ -988,20 +1113,21 @@ theorem filtration_eq_of_weight_interval
 theorem image_filtration_eq_saturated_at_reversal
     {R K V : Type*} [CommRing R] [IsDomain R] [Field K] [Algebra R K]
     [FaithfulSMul R K] [AddCommGroup V] [Module K V] [Module R V]
-    [IsScalarTower R K V] [IsLocalRing R] [IsNoetherian R V]
+    [IsScalarTower R K V] [IsLocalRing R] [IsNoetherianRing R]
     (ϖ : R) (p : Kˣ) (hp : (p : K) = algebraMap R K ϖ)
     (hϖ_max : ϖ ∈ IsLocalRing.maximalIdeal R)
-    (F G : ℕ → Submodule R V) (N : ℕ)
+    (F G : ℕ → Submodule R V) (L : Submodule R V) (N : ℕ)
     (hFG : ∀ i, F i ≤ G i) (hFmono : ∀ i, F (i + 1) ≤ F i)
     (hGmono : ∀ i, G (i + 1) ≤ G i)
-    (hGsat : ∀ i (y : V) (n : ℕ), (p : K) ^ n • y ∈ G i → y ∈ G i)
+    (hGleL : ∀ i, G i ≤ L) (hLfg : L.FG)
+    (hGsat : SaturatedInLattice p L G)
     (hAB : scaledSup p F N = scaledSup p G N)
     (hzero : G N = ⊥) (i : ℕ)
     (hi : i ∈ Harder.Deform.Short.WeightInterval N) :
     F (N - i) = G (N - i) :=
   filtration_eq_of_weight_interval F G N
-    (image_filtration_eq_saturated ϖ p hp hϖ_max F G N
-      hFG hFmono hGmono hGsat hAB hzero) i hi
+    (image_filtration_eq_saturated ϖ p hp hϖ_max F G L N
+      hFG hFmono hGmono hGleL hLfg hGsat hAB hzero) i hi
 
 end WitnessCompatibility
 
