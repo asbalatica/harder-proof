@@ -23,17 +23,17 @@ namespace Harder.Eisenstein.Vertical
 1. 对奇权 `a` 的两个圆分分支 `a_n=a`、`a_2=a-m`，计算分支扭转指数仍为奇数，
    乘以边界字符指数 `ω^{-w}` 后为偶数；实符号投影由 W23 的
    `minusPartLinearMap` 提供，其核给出未扭正部。
-2. 对有限截断 `(X^{p^r})` 的 Euler 示性数写为 `p^r · limitRank + torsion_r`；
-   有界扭结项除以 `p^r` 趋于零，从而归一化 Euler 示性数收敛到 `limitRank`。
-   该极限与全局 Euler 示性数目标一致时，得到一次秩 `1`（奇扭）或 `0`（偶扭）。
+2. 取 `χ = dim H⁰ - dim H¹ + dim H²`。在 `H⁰,H²` 消失时，奇字符的
+   `χ = -1` 给出一次秩一，扭转后的偶边界字符的 `χ = 0` 给出一次消失。
+   有限截断的有界扭结项除以 `p^r` 趋于零，归一化 Euler 极限保留此符号。
 3. 抛物到开上同调在局部环上由 0--1--2 上链复形之间的链映射给出；诱导的
    一次上同调映射双射时得到线性等价。边界复形为实际两项恰当复形，正部
    由 W23 符号投影的核定义。
 4. 另给出 W21 `parabolicSpecialisationEquiv` 与边界满性接口的 W24 调用，
    使抛物特化与上同调 Betti 正部相容。
 
-外部 Kato/Ferrero–Washington/Dévissage 的上同调结论仍以字段传入，但字段
-均为实际模块、实际复形和实际函数上的陈述，不再使用任意 `Prop` 占位。
+全局 Euler 公式、零次和二次消失、有限截断分解及 Kato、Ferrero–Washington、
+dévissage 的上同调输入仍为显式前提。
 -/
 
 /-! ## 1. 通用奇扭转后的实部与边界奇偶 -/
@@ -188,21 +188,57 @@ end OddTwistParity
 
 section FiniteTruncationEuler
 
-/-- 有限维上同调的全局 Euler 示性数数据：`H⁰,H²` 实际消失，Euler 示性数
-等于 `eulerTarget`；奇扭时目标为一，偶扭时目标为零（论文 9040--9048 行）。 -/
+/-- 一维字符的全局 Euler 示性数目标为实共轭负部维数的相反数。
+`e` 是扭转后字符的总指数，边界上为 `a_i - w`。 -/
+noncomputable def characterEuler (e : ℤ) : ℤ := (paritySign e - 1) / 2
+
+lemma characterEuler_odd {e : ℤ} (he : Odd e) : characterEuler e = -1 := by
+  norm_num [characterEuler, paritySign_odd he]
+
+lemma characterEuler_even {e : ℤ} (he : Even e) : characterEuler e = 0 := by
+  norm_num [characterEuler, paritySign_even he]
+
+/-- 论文引理 10.4 的全局 Euler 公式和消失输入。有限性让一次秩零蕴含一次消失。 -/
 structure GlobalEulerRankData (K H0 H1 H2 : Type*) [Field K]
     [AddCommGroup H0] [Module K H0] [Module.Free K H0]
     [AddCommGroup H1] [Module K H1]
     [AddCommGroup H2] [Module K H2] [Module.Free K H2] where
-  twistedOdd : Prop
+  twistedExponent : ℤ
   h0_zero : Subsingleton H0
+  finite_H1 : Module.Finite K H1
   h2_zero : Subsingleton H2
-  eulerTarget : ℤ
-  euler_odd : twistedOdd → eulerTarget = 1
-  euler_even : ¬ twistedOdd → eulerTarget = 0
   euler_char :
     ((Module.finrank K H0 : ℤ) - (Module.finrank K H1 : ℤ) +
-      (Module.finrank K H2 : ℤ)) = eulerTarget
+      (Module.finrank K H2 : ℤ)) = characterEuler twistedExponent
+
+namespace GlobalEulerRankData
+
+variable {K H0 H1 H2 : Type*} [Field K]
+    [AddCommGroup H0] [Module K H0] [Module.Free K H0]
+    [AddCommGroup H1] [Module K H1]
+    [AddCommGroup H2] [Module K H2] [Module.Free K H2]
+    (D : GlobalEulerRankData K H0 H1 H2)
+
+def twistedOdd : Prop := Odd D.twistedExponent
+
+noncomputable def eulerTarget : ℤ := characterEuler D.twistedExponent
+
+lemma euler_odd (h : D.twistedOdd) : D.eulerTarget = -1 :=
+  characterEuler_odd h
+
+lemma euler_even (h : ¬ D.twistedOdd) : D.eulerTarget = 0 := by
+  apply characterEuler_even
+  by_contra he
+  exact h (Int.not_even_iff_odd.mp he)
+
+lemma neg_finrank_eq_euler : -(Module.finrank K H1 : ℤ) = D.eulerTarget := by
+  letI := D.h0_zero
+  letI := D.h2_zero
+  simpa only [eulerTarget, Module.finrank_eq_zero_of_subsingleton K H0,
+    Module.finrank_eq_zero_of_subsingleton K H2, Nat.cast_zero, zero_sub, add_zero]
+    using D.euler_char
+
+end GlobalEulerRankData
 
 theorem global_euler_degree_one_rank
     {K H0 H1 H2 : Type*} [Field K]
@@ -212,28 +248,37 @@ theorem global_euler_degree_one_rank
     (D : GlobalEulerRankData K H0 H1 H2) :
     (D.twistedOdd ∧ Module.finrank K H1 = 1) ∨
       (¬ D.twistedOdd ∧ Module.finrank K H1 = 0) := by
-  letI : Subsingleton H0 := D.h0_zero
-  letI : Subsingleton H2 := D.h2_zero
-  have h0 : Module.finrank K H0 = 0 :=
-    Module.finrank_eq_zero_of_subsingleton K H0
-  have h2 : Module.finrank K H2 = 0 :=
-    Module.finrank_eq_zero_of_subsingleton K H2
-  have h0z : (Module.finrank K H0 : ℤ) = 0 := by rw [h0]; simp
-  have h2z : (Module.finrank K H2 : ℤ) = 0 := by rw [h2]; simp
-  have hc := D.euler_char
+  have hc := D.neg_finrank_eq_euler
   by_cases hodd : D.twistedOdd
-  · left
-    refine ⟨hodd, ?_⟩
-    have htar := D.euler_odd hodd
-    rw [h0z, h2z, htar] at hc
-    have h1 : (Module.finrank K H1 : ℤ) = 1 := by omega
-    exact_mod_cast h1
-  · right
-    refine ⟨hodd, ?_⟩
-    have htar := D.euler_even hodd
-    rw [h0z, h2z, htar] at hc
-    have h1 : (Module.finrank K H1 : ℤ) = 0 := by omega
-    exact_mod_cast h1
+  · rw [D.euler_odd hodd] at hc
+    exact Or.inl ⟨hodd, by exact_mod_cast neg_injective hc⟩
+  · rw [D.euler_even hodd] at hc
+    exact Or.inr ⟨hodd, by exact_mod_cast neg_eq_zero.mp hc⟩
+
+/-- 两个分支中，指数为 `a_i` 的字符贡献一次秩一，指数为 `a_i-w` 的边界
+字符贡献零。分别应用于两个字符的 Euler 数据，不能把扭转的奇性赋给边界。 -/
+theorem branch_and_boundary_ranks
+    {K H0 H1 H2 : Type*} [Field K]
+    [AddCommGroup H0] [Module K H0] [Module.Free K H0]
+    [AddCommGroup H1] [Module K H1]
+    [AddCommGroup H2] [Module K H2] [Module.Free K H2]
+    (D : GlobalEulerRankData K H0 H1 H2)
+    {n t i : ℤ} (h : WeightBounds n t) (ha : Odd (WeightBounds.a n t)) (hi : i = 2 ∨ i = n) :
+    (D.twistedExponent = branchExponent (WeightBounds.a n t) i n →
+      D.eulerTarget = -1 ∧ Module.finrank K H1 = 1) ∧
+    (D.twistedExponent = branchExponent (WeightBounds.a n t) i n - WeightBounds.w n t →
+      D.eulerTarget = 0 ∧ Subsingleton H1) := by
+  obtain ⟨hai, hb, _⟩ := odd_branch_twist_summary h ha i hi
+  have hr := global_euler_degree_one_rank D
+  constructor
+  · intro he
+    have ho : D.twistedOdd := by rwa [GlobalEulerRankData.twistedOdd, he]
+    exact ⟨D.euler_odd ho, (hr.resolve_right (fun hr' => hr'.1 ho)).2⟩
+  · intro he
+    have heven : Even D.twistedExponent := he.symm ▸ hb
+    have hn : ¬ D.twistedOdd := fun ho => odd_not_even _ ho heven
+    letI := D.finite_H1
+    exact ⟨D.euler_even hn, Module.finrank_zero_iff.mp (hr.resolve_left (fun hr' => hn hr'.1)).2⟩
 
 /-- 有界整数序列除以 `p^r` 趋于零（有限截断的扭结项）。 -/
 def QuotientTendsZero (p : ℕ) (t : ℕ → ℕ) : Prop :=
@@ -284,8 +329,8 @@ lemma bounded_quotient_tends_zero {p C : ℕ} (hp : 2 ≤ p) (t : ℕ → ℕ)
     linarith
   exact lt_of_le_of_lt step1 step2
 
-/-- 有限截断 `(X^{p^r})` 的 Euler 示性数：`euler_r=p^r limEuler + torsion_r`，
-其中扭结项一致有界。 -/
+/-- 有限截断 `(X^{p^r})` 的 Euler 示性数分解。扭结项一致有界。
+`limitRank` 记带符号的交错秩，只有一次上同调时为其维数的相反数。 -/
 structure FiniteTruncationEulerData where
   p : ℕ
   hp : 2 ≤ p
@@ -357,38 +402,99 @@ structure TwoTermExactComplexData (R : Type*) [CommRing R] where
 attribute [instance] TwoTermExactComplexData.inst0 TwoTermExactComplexData.mod0
   TwoTermExactComplexData.inst1 TwoTermExactComplexData.mod1
 
-/-- 垂直消失数据（论文 9040--9055 行）：全局 Euler 数据、奇扭转、实际边界
-恰当复形与一次上同调的有限性。所有结论由这些实际字段推出。 -/
+/-- 同一分支的两个字符。奇字符的指数为 `a_i`，边界的指数为 `a_i-w`。
+对两项边界复形 `B0 → B1`，直接在核、余核与零空间上给出 Euler 输入。 -/
 structure VerticalVanishingData (K H0 H1 H2 : Type*) [Field K]
     [AddCommGroup H0] [Module K H0] [Module.Free K H0]
     [AddCommGroup H1] [Module K H1]
     [AddCommGroup H2] [Module K H2] [Module.Free K H2] where
+  n : ℤ
+  t : ℤ
+  i : ℤ
+  weights : WeightBounds n t
+  odd_a : Odd (WeightBounds.a n t)
+  branch : i = 2 ∨ i = n
   global : GlobalEulerRankData K H0 H1 H2
-  odd_twist : global.twistedOdd
-  boundary : TwoTermExactComplexData K
-  finite_H1 : Module.Finite K H1
-  free_H1 : Module.Free K H1
+  exponent_eq : global.twistedExponent = branchExponent (WeightBounds.a n t) i n
+  B0 : Type
+  [inst0 : AddCommGroup B0]
+  [mod0 : Module K B0]
+  B1 : Type
+  [inst1 : AddCommGroup B1]
+  [mod1 : Module K B1]
+  d : B0 →ₗ[K] B1
+  boundaryEuler : GlobalEulerRankData K (LinearMap.ker d) (B1 ⧸ LinearMap.range d) (Fin 0 → K)
+  boundary_exponent_eq : boundaryEuler.twistedExponent = global.twistedExponent - WeightBounds.w n t
 
-theorem vertical_boundary_vanishing
-    {K H0 H1 H2 : Type*} [Field K]
+attribute [instance] VerticalVanishingData.inst0 VerticalVanishingData.mod0
+  VerticalVanishingData.inst1 VerticalVanishingData.mod1
+
+variable {K H0 H1 H2 : Type*} [Field K]
     [AddCommGroup H0] [Module K H0] [Module.Free K H0]
     [AddCommGroup H1] [Module K H1]
     [AddCommGroup H2] [Module K H2] [Module.Free K H2]
-    (D : VerticalVanishingData K H0 H1 H2) :
+
+/-- 边界的零次消失给出单射。扭转后的边界字符为偶，故余核消失，给出满射。 -/
+def VerticalVanishingData.boundary (D : VerticalVanishingData K H0 H1 H2) :
+    TwoTermExactComplexData K where
+  B0 := D.B0
+  B1 := D.B1
+  d := D.d
+  injective := LinearMap.ker_eq_bot.mp (Submodule.subsingleton_iff_eq_bot.mp D.boundaryEuler.h0_zero)
+  surjective := by
+    have hb := (branch_and_boundary_ranks D.boundaryEuler D.weights D.odd_a D.branch).2
+      (by rw [D.boundary_exponent_eq, D.exponent_eq])
+    exact LinearMap.range_eq_top.mp (Submodule.Quotient.subsingleton_iff.mp hb.2)
+
+theorem vertical_boundary_vanishing (D : VerticalVanishingData K H0 H1 H2) :
     Subsingleton H0 ∧ Subsingleton H2 ∧
-      Function.Bijective D.boundary.d ∧
+      Function.Bijective D.d ∧
       Module.finrank K H1 = 1 ∧
       Module.Finite K H1 ∧ Module.Free K H1 := by
-  have hrank := global_euler_degree_one_rank D.global
-  have h1 : Module.finrank K H1 = 1 := by
-    cases hrank with
-    | inl hl => exact hl.2
-    | inr hr => exact False.elim (hr.1 D.odd_twist)
+  have hrank := (branch_and_boundary_ranks D.global D.weights D.odd_a D.branch).1 D.exponent_eq
   exact ⟨D.global.h0_zero, D.global.h2_zero,
     ⟨D.boundary.injective, D.boundary.surjective⟩,
-    h1, D.finite_H1, D.free_H1⟩
+    hrank.2, D.global.finite_H1, inferInstance⟩
 
 end FiniteTruncationEuler
+
+/- 非空性检验。对两个允许的分支，在任意域上取一维奇字符项及恒等边界微分，
+实际构造两套 Euler 数据并应用消失定理，防止分支因符号矛盾而空。 -/
+example (K : Type) [Field K] {n t i : ℤ} (h : WeightBounds n t) (ha : Odd (WeightBounds.a n t))
+    (hi : i = 2 ∨ i = n) :
+    ∃ D : VerticalVanishingData K (Fin 0 → K) K (Fin 0 → K),
+      D.n = n ∧ D.t = t ∧ D.i = i ∧ D.global.twistedOdd ∧
+      ¬ D.boundaryEuler.twistedOdd ∧ D.global.eulerTarget = -1 ∧
+      D.boundaryEuler.eulerTarget = 0 ∧ Function.Bijective D.d := by
+  let e := branchExponent (WeightBounds.a n t) i n
+  let d : K →ₗ[K] K := LinearMap.id
+  have hk : Subsingleton (LinearMap.ker d) :=
+    Submodule.subsingleton_iff_eq_bot.mpr (LinearMap.ker_eq_bot.mpr Function.injective_id)
+  have hq : Subsingleton (K ⧸ LinearMap.range d) :=
+    Submodule.Quotient.subsingleton_iff.mpr (LinearMap.range_eq_top.mpr Function.surjective_id)
+  have ho : Odd e := (odd_branch_twist_summary h ha i hi).1
+  have he : Even (e - WeightBounds.w n t) := (odd_branch_twist_summary h ha i hi).2.1
+  let G : GlobalEulerRankData K (Fin 0 → K) K (Fin 0 → K) :=
+    { twistedExponent := e
+      h0_zero := inferInstance
+      finite_H1 := inferInstance
+      h2_zero := inferInstance
+      euler_char := by simp [Module.finrank_fintype_fun_eq_card, characterEuler_odd ho] }
+  let B : GlobalEulerRankData K (LinearMap.ker d) (K ⧸ LinearMap.range d) (Fin 0 → K) :=
+    { twistedExponent := e - WeightBounds.w n t
+      h0_zero := hk
+      finite_H1 := inferInstance
+      h2_zero := inferInstance
+      euler_char := by
+        simp [Module.finrank_eq_zero_of_subsingleton K (LinearMap.ker d),
+              Module.finrank_eq_zero_of_subsingleton K (K ⧸ LinearMap.range d),
+              Module.finrank_fintype_fun_eq_card, characterEuler_even he] }
+  let D : VerticalVanishingData K (Fin 0 → K) K (Fin 0 → K) :=
+    { n := n, t := t, i := i, weights := h, odd_a := ha, branch := hi,
+      global := G, exponent_eq := rfl, B0 := K, B1 := K, d := d,
+      boundaryEuler := B, boundary_exponent_eq := rfl }
+  exact ⟨D, rfl, rfl, rfl, ho, fun hodd => odd_not_even _ hodd he,
+    characterEuler_odd ho, characterEuler_even he, (vertical_boundary_vanishing D).2.2.1⟩
 
 /-! ## 3. 实际 0--1--2 复形、垂直拟同构与未扭正部 -/
 
