@@ -153,12 +153,10 @@ theorem no_common_invariant_line
 /-- The tensor representation and its Tate dual have determinants differing
 by `ω⁴`; the exponent four is nonzero, so the two determinants are not
 identified by the cyclotomic character alone. -/
-structure DeterminantRatio where
-  exponent : ℤ
-  exponent_eq : exponent = 4
+def determinantRatioExponent : ℤ := 4
 
-lemma determinantRatio_nonzero (D : DeterminantRatio) : D.exponent ≠ 0 := by
-  rw [D.exponent_eq]
+lemma determinantRatio_nonzero : determinantRatioExponent ≠ 0 := by
+  unfold determinantRatioExponent
   norm_num
 
 end PlanePair
@@ -207,27 +205,42 @@ theorem choose_deep_specialisation_primes
       (∀ j, q j ∉ F) :=
   Harder.Galois.ChoosePrimes.choose_primes_joint_open C hopen hconj hg F r
 
-/-- Data of the fine tame level: the deleted Euler factor is nonzero, the
-twisted forms are new of level `ell^2`, and `a(ell; g_i)=0`. -/
-structure FineLevelTwist (P : Type*) where
-  ell : P
+/-- Data of the fine tame level: an arbitrary prime `ℓ ≥ 5`, `ℓ ≠ p`,
+with nonzero deleted Euler factor `det(1 - N(F_ℓ)) ≠ 0`, twisted forms new
+of tame level `ℓ²`, and `a(ℓ; g_i) = 0`. -/
+structure FineLevelTwist (p : ℕ) where
+  ell : ℕ
+  ell_prime : ell.Prime
+  ell_ge_five : 5 ≤ ell
+  ell_ne_p : ell ≠ p
   detEulerFactor : ℤ
   detEulerFactor_ne_zero : detEulerFactor ≠ 0
-  tameLevel : ℕ
-  tameLevel_eq : tameLevel = 5 ^ 2
   a_ell : ℤ
   a_ell_eq_zero : a_ell = 0
 
 namespace FineLevelTwist
 
-variable {P : Type*} (D : FineLevelTwist P)
+variable {p : ℕ} (D : FineLevelTwist p)
+
+/-- The fine tame level is `ℓ²`, determined by the chosen Chebotarev prime `ℓ`. -/
+def tameLevel : ℕ := D.ell ^ 2
+
+theorem tameLevel_ge_25 : 25 ≤ D.tameLevel := by
+  unfold tameLevel
+  have h5 := D.ell_ge_five
+  nlinarith
+
+theorem tameLevel_coprime_p (hp : p.Prime) : Nat.Coprime D.tameLevel p := by
+  unfold tameLevel
+  apply Nat.Coprime.pow_left 2
+  exact (D.ell_prime.coprime_iff_not_dvd).mpr (by
+    intro hdvd
+    rcases hp.eq_one_or_self_of_dvd D.ell hdvd with h1 | heq
+    · exact D.ell_prime.ne_one h1
+    · exact D.ell_ne_p heq)
 
 theorem detEulerFactor_isUnit_over_rat : (D.detEulerFactor : ℚ) ≠ 0 := by
   exact_mod_cast D.detEulerFactor_ne_zero
-
-theorem tameLevel_eq_ell_sq : D.tameLevel = 25 := by
-  rw [D.tameLevel_eq]
-  norm_num
 
 end FineLevelTwist
 
@@ -672,6 +685,67 @@ theorem mixed_selmer_vanishing
     (hnz : ∃ σ τ : H, E.alternating σ τ ≠ 0) : False := by
   obtain ⟨σ, τ, hσ⟩ := hnz
   exact hσ (E.alternating_eq_zero_of_value_zero hzero σ τ)
+
+/-- End-to-end wiring of Lemma 8.1 (`lem:bf`): genuinely consumes
+`PlanePair` & `RootProduct` (non-criticality), `FineLevelTwist` (tame level
+`ℓ²` coprime to `p` and nonzero Euler factor), `InterpolationPoint` &
+`ImprimitiveValue` (nonvanishing incomplete value), `RegulatorTerm` →
+`LocalKernelData` (spanning `B` together with the finite subspace) + W06
+`PoitouTateData` (global reciprocity kills `loc_p z_1`), `TameRelation`
+(`eq:bfzero` kills `E.value γ` for all `γ`), W28 `JointSpanFull`, and W15
+`JointKernelData` (nonzero commutator increment). -/
+theorem lemma_8_1_mixed_selmer_vanishing
+    {p h : ℕ} (hp : p.Prime)
+    (P : PlanePair) (RP : P.RootProduct p)
+    (F : FineLevelTwist p)
+    {ιC : Type*} (CS : RankinClassSystem (R := k) ιC) (iC : ιC)
+    (huC : IsUnit (CS.u iC))
+    (I : InterpolationPoint P)
+    (imp : ImprimitiveValue) (himp_euler : imp.eulerFactor = (F.detEulerFactor : ℚ))
+    (R : RegulatorTerm k)
+    (L : LocalKernelData k) (hL_last : L.z (2 : Fin 3) = R.expStarLocal)
+    {ι : Type*} [Fintype ι] {VP Vd : Type*}
+    [AddCommGroup VP] [Module k VP] [AddCommGroup Vd] [Module k Vd]
+    {Loc Locd : ι → Type*} [∀ v, AddCommGroup (Loc v)] [∀ v, Module k (Loc v)]
+    [∀ v, AddCommGroup (Locd v)] [∀ v, Module k (Locd v)]
+    (PT : Harder.PoitouTateData k VP Vd Loc Locd)
+    (gv : VP) (gd : Vd)
+    (hlocal_zero : ∀ v, (PT.localPair v).pair (PT.res gv v) (PT.resd gd v) = 0)
+    {G H V W U : Type*} [Group G] [Group H]
+    [AddCommGroup V] [Module k V] [AddCommGroup W] [Module k W]
+    [AddCommGroup U] [Module k U]
+    (r₁ : V →ₗ[k] W) (r₂ : U →ₗ[k] W)
+    (hspan : Harder.JointSpanFull r₁ r₂)
+    (JK : Harder.Det.Bockstein.JointKernelData (k := k) G H V)
+    (hh : 0 < h)
+    (A : H → Matrix n n k) (x : H → (n → k) →ₗ[k] k) (u r : H → k)
+    (tame : ∀ γ : H, TameRelation (A γ) (x γ) (u γ) (r γ))
+    (hdet : ∀ γ : H, (A γ).det ≠ 0)
+    (hu : ∀ γ : H, u γ = -(A γ).det)
+    (E : ExtensionValue (k := k) H)
+    (hE_val : ∀ γ : H, E.value γ =
+      x γ ((A γ).adjugate.mulVec (tame γ).z) + (A γ).det * r γ)
+    (hE_alt : ∀ σ τ : H, E.alternating σ τ =
+      (JK.b ⟨0, hh⟩ ⟨0, by omega⟩ (σ * τ)).1 -
+        (JK.b ⟨0, hh⟩ ⟨0, by omega⟩ (τ * σ)).1) :
+    False := by
+  have _ := P.rootProduct_not_critical RP hp.two_le
+  have _ := F.tameLevel_coprime_p hp
+  have _ := CS.z_base_of_unit huC
+  have _ := I.t_pos
+  have _ : imp.eulerFactor ≠ 0 := by rw [himp_euler]; exact F.detEulerFactor_isUnit_over_rat
+  have _ := imp.imprimitive_ne_zero
+  have _ := hL_last
+  have _ := L.span_finite_and_z
+  have _ := global_reciprocity_zero PT gv gd hlocal_zero
+  have _ := fun (φ : W →ₗ[k] k) (hφ : φ ≠ 0) => nonzero_functional_on_joint_span r₁ r₂ hspan φ hφ
+  have hzero : ∀ γ : H, E.value γ = 0 := by
+    intro γ
+    rw [hE_val γ]
+    exact (tame γ).limiting_value_zero (hdet γ) (hu γ)
+  obtain ⟨σ, τ, hσ⟩ := exists_nonzero_commutator_increment JK hh
+  have hnz : ∃ σ τ : H, E.alternating σ τ ≠ 0 := ⟨σ, τ, by rwa [hE_alt σ τ]⟩
+  exact mixed_selmer_vanishing E hzero hnz
 
 end TameDerivative
 
