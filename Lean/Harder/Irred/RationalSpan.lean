@@ -63,28 +63,29 @@ theorem simple_blocks_no_graph {V : Type*} [AddCommGroup V] [Module k V]
 
 end WeightSeparation
 
-/-! ## 2. 紧开子群的特征零一次消失与限制单射
+/-! ## 2. 紧像商群的特征零一次消失与限制单射
 
-§6.10 的消失不再把结论 `∀ c, c = 0` 直接写成自由参数：把它建模成
-Lazard 比较（紧开一次群 ↔ Lie 代数一次群）与 Whitehead 第一引理给出的
-**上边界算子右逆**，由此实际推出商群 `Z ⧸ B` 的平凡性；再用
-inflation–restriction 五项正合列的线性模型推出 inflation 的双射。
+§6.10（`lem:rationaltest`）对正合列 `1 → H → G → Q → 1`（`H` 为联合核，
+`Q` 为紧 `p`-进 Lie 像商群），由 Lazard 比较（紧像一次群 ↔ Lie 代数一次群）与
+Whitehead 第一引理给出的**上边界算子右逆**，推出**商群**的 `H¹(Q, V) = 0`。
+再代入 inflation–restriction 五项正合列
+`0 → H¹(Q, V) --inf--> H¹(G, V) --res--> H¹(H, V)^Q`，
+得出**限制映射 `res` 单射**（而不是反过来由 `H¹(H, V) = 0` 推 `inf` 双射）。
 只剩两个结构性显式输入（右逆、五项正合性），按计划 §5.3 登记为外部前提。
 -/
 
-section CompactOpenVanishing
+section CompactImageVanishing
 
 variable {k V : Type*} [Field k] [AddCommGroup V] [Module k V]
 
-/-- 紧开子群 `U` 的特征零一次上同调消失。 -/
-def CompactOpenH1Vanish (H1U : Type*) [AddCommGroup H1U] : Prop :=
-  ∀ c : H1U, c = 0
+/-- 紧 `p`-进 Lie 像商群 `Q` 的特征零一次上同调消失 `H¹(Q, V) = 0`。 -/
+def CompactImageH1Vanish (H1Q : Type*) [AddCommGroup H1Q] : Prop :=
+  ∀ c : H1Q, c = 0
 
-/-- 紧开一次上同调的线性模型（§6.10、Lazard 3.3.3 与 Whitehead 第一引理）：
-    `Z` 是 1-上圈空间，`B` 是 1-上边界，`H¹(U,V) = Z ⧸ B`。
-    Whitehead 平均给出 `boundary` 的右逆 `splitting`；这个输入的类型是
-    「对每个上圈实际给出上边界原像」，与要证的消失结论不同。 -/
-structure CompactOpenCohomologyModel (k : Type*) [Field k]
+/-- 紧像一次上同调的线性模型（§6.10、Lazard 3.3.3 与 Whitehead 第一引理）：
+    `Z` 是 1-上圈空间，`B` 是 1-上边界，`H¹(Q, V) = Z ⧸ B`。
+    Whitehead 平均给出 `boundary` 的右逆 `splitting`。 -/
+structure CompactImageCohomologyModel (k : Type*) [Field k]
     (Z V : Type*) [AddCommGroup Z] [Module k Z]
     [AddCommGroup V] [Module k V] where
   B : Submodule k Z
@@ -93,10 +94,10 @@ structure CompactOpenCohomologyModel (k : Type*) [Field k]
   splitting : Z →ₗ[k] V
   splitting_spec : boundary.comp splitting = LinearMap.id
 
-namespace CompactOpenCohomologyModel
+namespace CompactImageCohomologyModel
 
 variable {k Z V : Type*} [Field k] [AddCommGroup Z] [Module k Z]
-  [AddCommGroup V] [Module k V] (M : CompactOpenCohomologyModel k Z V)
+  [AddCommGroup V] [Module k V] (M : CompactImageCohomologyModel k Z V)
 
 /-- Whitehead 平均：每个 1-上圈都是上边界。 -/
 theorem every_cocycle_is_coboundary (z : Z) : z ∈ M.B := by
@@ -104,94 +105,74 @@ theorem every_cocycle_is_coboundary (z : Z) : z ∈ M.B := by
   refine ⟨M.splitting z, ?_⟩
   simpa [LinearMap.comp_apply] using LinearMap.congr_fun M.splitting_spec z
 
-/-- `H¹(U,V) = Z ⧸ B`。 -/
-abbrev H1U := Z ⧸ M.B
+/-- `H¹(Q, V) = Z ⧸ B`。 -/
+abbrev H1Q := Z ⧸ M.B
 
-/-- 特征零一次消失：由右逆实际推出，不是显式假设。 -/
-theorem compactOpenH1_vanish : CompactOpenH1Vanish M.H1U := by
+/-- 紧像特征零一次消失：由右逆实际推出，不是显式假设。 -/
+theorem compactImageH1_vanish : CompactImageH1Vanish M.H1Q := by
   intro c
   obtain ⟨z, rfl⟩ := Submodule.Quotient.mk_surjective M.B c
   exact (Submodule.Quotient.mk_eq_zero M.B).2 (M.every_cocycle_is_coboundary z)
 
-end CompactOpenCohomologyModel
+end CompactImageCohomologyModel
 
 /-- inflation–restriction 五项正合列在 `H¹` 上的线性模型：
-    `inf : H¹(Q,V) → H¹(G,V)`、`res : H¹(G,V) → H¹(U,V)`，
-    正合性由左端单射 `ker inf = ⊥` 与 `ker res = range inf` 给出。
-    这是 §2.5 / 6.10 五项正合列的结构化输入。 -/
+    `0 → H¹(Q, V) --inf--> H¹(G, V) --res--> H¹(H, V)^Q`，
+    其中 `Q = G/H` 为紧像商群，`H` 为联合核；正合性由 `ker inf = ⊥` 与
+    `ker res = range inf` 给出。 -/
 structure FiveTermExact (k : Type*) [Field k]
-    (H1Q H1G H1U : Type*) [AddCommGroup H1Q] [Module k H1Q]
-    [AddCommGroup H1G] [Module k H1G] [AddCommGroup H1U] [Module k H1U] where
+    (H1Q H1G H1H : Type*) [AddCommGroup H1Q] [Module k H1Q]
+    [AddCommGroup H1G] [Module k H1G] [AddCommGroup H1H] [Module k H1H] where
   inf : H1Q →ₗ[k] H1G
-  res : H1G →ₗ[k] H1U
+  res : H1G →ₗ[k] H1H
   inf_injective : LinearMap.ker inf = ⊥
   exact_inf_res : LinearMap.ker res = LinearMap.range inf
 
 namespace FiveTermExact
 
-variable {k H1Q H1G H1U : Type*} [Field k]
+variable {k H1Q H1G H1H : Type*} [Field k]
   [AddCommGroup H1Q] [Module k H1Q] [AddCommGroup H1G] [Module k H1G]
-  [AddCommGroup H1U] [Module k H1U] (E : FiveTermExact k H1Q H1G H1U)
+  [AddCommGroup H1H] [Module k H1H] (E : FiveTermExact k H1Q H1G H1H)
 
-/-- 紧开一次消失 ⇒ `res = 0`，故由正合性 inflation 满射。 -/
-theorem inflation_surjective_of_compactOpen_vanish (hU : CompactOpenH1Vanish H1U) :
-    Function.Surjective E.inf := by
-  have hres : E.res = 0 := by
-    ext c
-    simpa using hU (E.res c)
-  rw [← LinearMap.range_eq_top, ← E.exact_inf_res, hres]
-  simp
-
-/-- 五项正合列给 inflation 单射；紧开一次消失再给满射，故 inflation 双射。 -/
-theorem inflation_bijective_of_compactOpen_vanish (hU : CompactOpenH1Vanish H1U) :
-    Function.Bijective E.inf :=
-  ⟨(LinearMap.ker_eq_bot.mp E.inf_injective),
-    E.inflation_surjective_of_compactOpen_vanish hU⟩
+/-- 正确方向的 inflation–restriction：紧像商群 `H¹(Q, V) = 0` 使 `inf = 0`，
+    从而 `ker res = range inf = ⊥`，即**限制映射 `res : H¹(G, V) → H¹(H, V)^Q` 单射**。 -/
+theorem restriction_injective_of_compactImage_vanish
+    (hQ : CompactImageH1Vanish H1Q) :
+    Function.Injective E.res := by
+  rw [← LinearMap.ker_eq_bot, E.exact_inf_res, Submodule.eq_bot_iff]
+  rintro x ⟨q, rfl⟩
+  rw [hQ q, map_zero]
 
 end FiveTermExact
 
-/-- 消失条件等价于 `H¹(U,V)` 为子单例：这是 6.10 中 inflation–restriction
-五项正合列使用的实际形式。 -/
-theorem compactOpenH1_subsingleton {H1U : Type*} [AddCommGroup H1U]
-    (h : CompactOpenH1Vanish H1U) : Subsingleton H1U :=
+/-- 消失条件等价于 `H¹(Q, V)` 为子单例。 -/
+theorem compactImageH1_subsingleton {H1Q : Type*} [AddCommGroup H1Q]
+    (h : CompactImageH1Vanish H1Q) : Subsingleton H1Q :=
   ⟨fun x y => by rw [h x, h y]⟩
 
-/-- 由紧开一次消失，从 `H¹(U,V)` 出发的 inflation 映射必单射。 -/
-theorem compactOpenH1_inflation_injective
-    {H1U V : Type*} [AddCommGroup H1U] [AddCommGroup V]
-    (h : CompactOpenH1Vanish H1U) (inf : H1U →+ V) : Function.Injective inf := by
-  intro x y _
-  rw [h x, h y]
-
-/-- 消失条件使 inflation 的核为零，从而限制映射在核上无额外类。 -/
-theorem compactOpenH1_inflation_ker_eq_bot
-    {H1U V : Type*} [AddCommGroup H1U] [AddCommGroup V]
-    (h : CompactOpenH1Vanish H1U) (inf : H1U →+ V) :
-    AddMonoidHom.ker inf = ⊥ := by
-  ext x
-  simp [h x]
-
-/-- 由 Lazard/Whitehead 模型推出具体 inflation 的单射：消失结论被实际消费。 -/
-theorem compactOpenH1_inflation_injective_of_model {Z : Type*}
-    [AddCommGroup Z] [Module k Z]
-    (M : CompactOpenCohomologyModel k Z V) {A : Type*} [AddCommGroup A]
-    (inf : M.H1U →+ A) : Function.Injective inf :=
-  compactOpenH1_inflation_injective M.compactOpenH1_vanish inf
-
-/-- inflation–restriction 在 `H¹(G,V) → H¹(Δ,V)` 上的单射性。 -/
+/-- inflation–restriction 给出的限制映射单射性。 -/
 def InflationRestrictionInjective {A B : Type*} [AddCommGroup A] [AddCommGroup B]
     (res : A →+ B) : Prop :=
   Function.Injective res
 
-/-- 五项正合列的左端正合性直接给出限制/膨胀映射的单射，不再需要把它
-    当作独立的自由参数。 -/
-theorem inflationRestrictionInjective_of_five_term
-    {H1Q H1G H1U : Type*}
+/-- 五项正合列 + 紧像消失 `H¹(Q, V) = 0` 推出限制映射 `E.res` 单射。 -/
+theorem restrictionInjective_of_five_term
+    {H1Q H1G H1H : Type*}
     [AddCommGroup H1Q] [Module k H1Q] [AddCommGroup H1G] [Module k H1G]
-    [AddCommGroup H1U] [Module k H1U]
-    (E : FiveTermExact k H1Q H1G H1U) :
-    InflationRestrictionInjective (E.inf : H1Q →+ H1G) :=
-  LinearMap.ker_eq_bot.mp E.inf_injective
+    [AddCommGroup H1H] [Module k H1H]
+    (E : FiveTermExact k H1Q H1G H1H)
+    (hQ : CompactImageH1Vanish H1Q) :
+    InflationRestrictionInjective (E.res : H1G →+ H1H) :=
+  E.restriction_injective_of_compactImage_vanish hQ
+
+/-- 由 Lazard/Whitehead 模型与五项正合列直接推出限制映射单射。 -/
+theorem restrictionInjective_of_model {Z H1G H1H : Type*}
+    [AddCommGroup Z] [Module k Z]
+    [AddCommGroup H1G] [Module k H1G] [AddCommGroup H1H] [Module k H1H]
+    (M : CompactImageCohomologyModel k Z V)
+    (E : FiveTermExact k M.H1Q H1G H1H) :
+    InflationRestrictionInjective (E.res : H1G →+ H1H) :=
+  restrictionInjective_of_five_term E M.compactImageH1_vanish
 
 /-- 若限制在有理联合核上单射，则联合核上的线性关系只能在全群上平凡。 -/
 theorem joint_kernel_independence {A B : Type*} [AddCommGroup A] [Module k A]
@@ -204,7 +185,7 @@ theorem joint_kernel_independence {A B : Type*} [AddCommGroup A] [Module k A]
   apply hinj
   simpa using hdep a b
 
-end CompactOpenVanishing
+end CompactImageVanishing
 
 /-! ## 3. 有理联合核张满的线性代数后果 -/
 
@@ -298,90 +279,46 @@ theorem dual_joint_kernel_eq_bot (r₁ : V →ₗ[k] W) (r₂ : U →ₗ[k] W)
     rw [Submodule.mem_bot] at hφ
     simp [hφ]
 
-/-! ### 由限制、核限制与两块分解实际证明联合核张满
+/-! ### 由限制单射、特征值分离与维数公式实际证明联合核张满
 
-§6.10 的第 3 项不再把 `JointSpanFull` 只当作显式参数：紧开一次消失与五项
-正合列给出 inflation 双射，双射在两块上的限制合张；特征值分离给出两块交
-为零，配合两块分别张满的维数条件由维数公式实推合张。三种输入都是结构性
-数学条件（映射、双射、相容等式、维数等式），不含结论本身。 -/
+§6.10 的第 3 项采用论文的正确方向：紧像商群的 `H¹(Qᵢ, Vᵢ) = 0` 代入五项正合列
+给出两块限制映射 `resᵢ : H¹(G, Vᵢ) → H¹(H, Vᵢ)^Qᵢ` 单射；再由单射嵌入环境空间 `W`
+（如第 1 节的特征值分离保证两块交为零），配合维数等式实推 `JointSpanFull`。 -/
 
-/-- 限制／核限制数据：`inf` 是五项正合列与紧开消失给出的 inflation 双射，
-    `r₁`、`r₂` 是它在两块上的限制。字段只记录映射与相容性。 -/
-structure RestrictionSpan where
-  inf : V × U →ₗ[k] W
-  r₁ : V →ₗ[k] W
-  r₂ : U →ₗ[k] W
-  hinf : Function.Bijective inf
-  r₁_eq : ∀ v, r₁ v = inf (v, 0)
-  r₂_eq : ∀ u, r₂ u = inf (0, u)
-
-namespace RestrictionSpan
-
-variable (D : RestrictionSpan (k := k) (V := V) (U := U) (W := W))
-
-/-- 两限制的和映射恰为 inflation：两块相容性的直接展开。 -/
-theorem sumMap_eq_inf (p : V × U) : sumMap D.r₁ D.r₂ p = D.inf p := by
-  change D.r₁ p.1 + D.r₂ p.2 = D.inf p
-  rw [D.r₁_eq p.1, D.r₂_eq p.2]
-  calc
-    D.inf (p.1, 0) + D.inf (0, p.2) = D.inf ((p.1, 0) + (0, p.2)) :=
-      (D.inf.map_add _ _).symm
-    _ = D.inf p := by
-      congr 1
-      cases p with
-      | mk v u => simp
-
-/-- 由 inflation 双射实得 `JointSpanFull`（任务卡第 3 项）。 -/
-theorem jointSpanFull : JointSpanFull D.r₁ D.r₂ := by
-  rw [jointSpanFull_iff_sum_surjective]
-  intro w
-  obtain ⟨p, hp⟩ := D.hinf.2 w
-  exact ⟨p, (D.sumMap_eq_inf p).trans hp⟩
-
-/-- 联合张满时的对偶分离性也被接通（不再依赖以 `h : JointSpanFull` 起手）。 -/
-theorem dual_separates {K : Type*} [AddCommGroup K] [Module k K]
-    (φ : W →ₗ[k] K) (h₁ : φ.comp D.r₁ = 0) (h₂ : φ.comp D.r₂ = 0) : φ = 0 :=
-  dual_separates_of_joint_span D.r₁ D.r₂ D.jointSpanFull φ h₁ h₂
-
-/-- 联合张满时的维数公式同样由双射数据推出。 -/
-theorem finrank_joint_span [FiniteDimensional k W] :
-    finrank k ↥(LinearMap.range D.r₁) + finrank k ↥(LinearMap.range D.r₂) -
-      finrank k ↥(LinearMap.range D.r₁ ⊓ LinearMap.range D.r₂) = finrank k W :=
-  Harder.finrank_joint_span D.r₁ D.r₂ D.jointSpanFull
-
-end RestrictionSpan
-
-/-- 由紧开一次消失与五项正合列构造限制／核限制数据：`H¹(Q,V)` 的两块分解由
-    线性等价 `e` 给出，inflation 双射由第 2 项的定理实推。 -/
-noncomputable def restrictionSpanOfFiveTerm
-    {H1Q H1G H1U : Type*} [AddCommGroup H1Q] [Module k H1Q]
-    [AddCommGroup H1G] [Module k H1G] [AddCommGroup H1U] [Module k H1U]
-    (E : FiveTermExact k H1Q H1G H1U) (hU : CompactOpenH1Vanish H1U)
-    (e : (V × U) ≃ₗ[k] H1Q) :
-    RestrictionSpan (k := k) (V := V) (U := U) (W := H1G) where
-  inf := E.inf.comp e.toLinearMap
-  r₁ := (E.inf.comp e.toLinearMap).comp (LinearMap.inl k V U)
-  r₂ := (E.inf.comp e.toLinearMap).comp (LinearMap.inr k V U)
-  hinf := by
-    have hb := E.inflation_bijective_of_compactOpen_vanish hU
-    constructor
-    · intro p q h
-      exact e.injective (hb.1 h)
-    · intro w
-      obtain ⟨q, hq⟩ := hb.2 w
-      exact ⟨e.symm q, by simpa [LinearMap.comp_apply] using hq⟩
-  r₁_eq := by intro v; rfl
-  r₂_eq := by intro u; rfl
-
-/-- 紧开消失 + 五项正合列 + 两块分解 ⇒ 有理联合核张满。 -/
-theorem jointSpanFull_of_five_term
-    {H1Q H1G H1U : Type*} [AddCommGroup H1Q] [Module k H1Q]
-    [AddCommGroup H1G] [Module k H1G] [AddCommGroup H1U] [Module k H1U]
-    (E : FiveTermExact k H1Q H1G H1U) (hU : CompactOpenH1Vanish H1U)
-    (e : (V × U) ≃ₗ[k] H1Q) :
-    JointSpanFull (restrictionSpanOfFiveTerm E hU e).r₁
-      (restrictionSpanOfFiveTerm E hU e).r₂ :=
-  (restrictionSpanOfFiveTerm E hU e).jointSpanFull
+/-- 由两块限制单射、互异特征值分离与维数公式实证联合核张满（`lem:rationaltest`）。 -/
+theorem jointSpanFull_of_five_term [FiniteDimensional k W]
+    {H1Q₁ H1Q₂ H1H₁ H1H₂ : Type*}
+    [AddCommGroup H1Q₁] [Module k H1Q₁] [AddCommGroup H1Q₂] [Module k H1Q₂]
+    [AddCommGroup H1H₁] [Module k H1H₁] [AddCommGroup H1H₂] [Module k H1H₂]
+    [FiniteDimensional k V] [FiniteDimensional k U]
+    (E₁ : FiveTermExact k H1Q₁ V H1H₁) (hQ₁ : CompactImageH1Vanish H1Q₁)
+    (E₂ : FiveTermExact k H1Q₂ U H1H₂) (hQ₂ : CompactImageH1Vanish H1Q₂)
+    (ι₁ : H1H₁ →ₗ[k] W) (hι₁ : Function.Injective ι₁)
+    (ι₂ : H1H₂ →ₗ[k] W) (hι₂ : Function.Injective ι₂)
+    (T : W →ₗ[k] W) {lam1 lam2 : k} (hlam : lam1 ≠ lam2)
+    (hS₁ : ∀ v : V, T (ι₁ (E₁.res v)) = lam1 • ι₁ (E₁.res v))
+    (hS₂ : ∀ u : U, T (ι₂ (E₂.res u)) = lam2 • ι₂ (E₂.res u))
+    (hdim : finrank k V + finrank k U = finrank k W) :
+    JointSpanFull (ι₁.comp E₁.res) (ι₂.comp E₂.res) := by
+  have hr₁ : Function.Injective (ι₁.comp E₁.res) :=
+    hι₁.comp (E₁.restriction_injective_of_compactImage_vanish hQ₁)
+  have hr₂ : Function.Injective (ι₂.comp E₂.res) :=
+    hι₂.comp (E₂.restriction_injective_of_compactImage_vanish hQ₂)
+  have hrange :
+      finrank k ↥(LinearMap.range (ι₁.comp E₁.res)) +
+        finrank k ↥(LinearMap.range (ι₂.comp E₂.res)) = finrank k W := by
+    rw [LinearMap.finrank_range_of_inj hr₁, LinearMap.finrank_range_of_inj hr₂]
+    exact hdim
+  have hdis : LinearMap.range (ι₁.comp E₁.res) ⊓ LinearMap.range (ι₂.comp E₂.res) = ⊥ := by
+    apply simple_blocks_no_graph T hlam
+    · rintro _ ⟨v, rfl⟩
+      exact hS₁ v
+    · rintro _ ⟨u, rfl⟩
+      exact hS₂ u
+  have hsup := Submodule.finrank_sup_add_finrank_inf_eq
+    (LinearMap.range (ι₁.comp E₁.res)) (LinearMap.range (ι₂.comp E₂.res))
+  rw [hdis] at hsup
+  exact Submodule.eq_top_of_finrank_eq (by simpa using hsup |>.trans hrange)
 
 /-- 两块交为零且维数相加等于全维数 ⇒ 合张为全空间（有限维维数公式）。 -/
 theorem sup_eq_top_of_disjoint_of_finrank [FiniteDimensional k W]
