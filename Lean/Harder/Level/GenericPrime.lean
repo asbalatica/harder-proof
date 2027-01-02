@@ -261,33 +261,28 @@ def VanishesBelow (H : ℕ → Type*) (d : ℕ) : Prop :=
 def VanishesAbove (H : ℕ → Type*) (d : ℕ) : Prop :=
   ∀ n, d < n → Subsingleton (H n)
 
-/-- Hamann--Lee 定理 1.10 与注 1.16 的显式分离 Siegel 泛性消失输入。 -/
-structure SplitGenericVanishingInput (OrdConst CptConst : ℕ → Type*) (p : ℕ) where
+/-- Hamann--Lee 定理 1.10 与注 1.16 的显式分离 Siegel 泛性消失输入：
+直接消费 `NoForbiddenRatio`（排除平凡根与圆分根比）、Siegel 三维与 `p ≥ 13`。 -/
+structure SplitGenericVanishingInput {K : Type*} [Field K]
+    (OrdConst CptConst : ℕ → Type*) (p : ℕ) where
   hp : Nat.Prime p
   hp_ge_thirteen : 13 ≤ p
-  rootTrivialAvoided : Prop
-  rootCyclotomicAvoided : Prop
-  adjointSimple : Prop
-  dimensionThree : Prop
-  splitSiegel : Prop
-  root_trivial_avoided : rootTrivialAvoided
-  root_cyclotomic_avoided : rootCyclotomicAvoided
-  adjoint_simple : adjointSimple
-  dimension_three : dimensionThree
-  split_siegel : splitSiegel
+  spin : Fin 4 → K
+  cyc : Kˣ
+  noForbidden : NoForbiddenRatio spin cyc
+  siegelDim : ℕ
+  siegelDim_eq : siegelDim = 3
   hamann_lee :
-    rootTrivialAvoided → rootCyclotomicAvoided → adjointSimple →
-      dimensionThree → splitSiegel →
+    NoForbiddenRatio spin cyc → siegelDim = 3 → 13 ≤ p →
       VanishesBelow OrdConst 3 ∧ VanishesAbove CptConst 3
 
 /-- 常系数普通上同调在三次以下消失、紧支撑上同调在三次以上消失。 -/
 theorem split_generic_constant_vanishing
-    {OrdConst CptConst : ℕ → Type*} {p : ℕ}
-    (D : SplitGenericVanishingInput OrdConst CptConst p) :
+    {K : Type*} [Field K] {OrdConst CptConst : ℕ → Type*} {p : ℕ}
+    (D : SplitGenericVanishingInput (K := K) OrdConst CptConst p) :
     Nat.Prime p ∧ 13 ≤ p ∧
       VanishesBelow OrdConst 3 ∧ VanishesAbove CptConst 3 := by
-  have h := D.hamann_lee D.root_trivial_avoided D.root_cyclotomic_avoided
-    D.adjoint_simple D.dimension_three D.split_siegel
+  have h := D.hamann_lee D.noForbidden D.siegelDim_eq D.hp_ge_thirteen
   exact ⟨D.hp, D.hp_ge_thirteen, h.1, h.2⟩
 
 /-- 有限子群滤过：相邻商平凡时，整个群必平凡。 -/
