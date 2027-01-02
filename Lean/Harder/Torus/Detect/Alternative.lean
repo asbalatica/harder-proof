@@ -1,7 +1,4 @@
 import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.LinearAlgebra.LinearIndependent.BaseChange
-import Mathlib.Analysis.Normed.Module.Basic
-import Mathlib.Topology.Algebra.Module.FiniteDimension
 import Mathlib.Analysis.Normed.Module.FiniteDimension
 
 /-!

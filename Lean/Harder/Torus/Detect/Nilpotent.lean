@@ -1,4 +1,3 @@
-import Harder.Torus.Detect.Rational
 import Mathlib.RingTheory.MvPolynomial.Ideal
 import Mathlib.RingTheory.Filtration
 import Mathlib.LinearAlgebra.Basis.Basic
