@@ -65,6 +65,18 @@ set_option maxHeartbeats 600000
 局部 p 分裂等解析／类域论输入以显式结构数据与蕴涵传入；本文件完成
 其上的符号投影、本原性、边界、比例、二择一、Euler 示性数与障碍维数的
 全部代数推导，不把最终结论写成假设，也不使用任何公理或占位声明。
+
+§5.3 条件清单（仍以显式参数存在的文献前提，需在最终依赖清单中列明）：
+1. `RegularisedMellin` 的 `A0`、`iInv`、`Bn` 与 `p_dvd_Bn`：正则化加回项
+   的常数与 `p | B_n`（来自 W21 的剩余 Eisenstein 数据）；
+2. `BernoulliDichotomy.heisFormula`：Euler 公式 `ζ(s)ζ(s-n+1)` 与
+   `ζ(1-u)=-B_u/u` 给出的 Eisenstein 混合系数；
+3. `HerbrandRibetBranch.herbrand_ribet`、`class_group`、`kummer_descent`
+   及 `euler`/`euler_zero`：Herbrand–Ribet、Kummer 下降与全局 Euler 示性数；
+4. `StrictFiberData.lift_of_vanishing`、`hlocalSplit`：障碍消失时的严格提升
+   与局部 `p` 分裂。
+本轮把正则化加回项、T 处取值与障碍维数由「字段 + 等式假设」改为构造性
+定义，其上结论由 `field_simp`／`omega` 实推，并把上述剩余条件集中列明。
 -/
 
 namespace Harder.Eisenstein.Even
@@ -274,20 +286,23 @@ end MixedCoefficientData
 structure RegularisedMellin (κ : Type*) [Field κ] (n s : ℕ) where
   A0 : κ
   iInv : κ
-  reg : κ
-  hreg : reg = A0 * iInv / ((s : κ) - (n : κ)) - A0 / (s : κ)
   hs_n : ((s : κ) - (n : κ)) ≠ 0
   hs0 : (s : κ) ≠ 0
   Bn : κ
   p_dvd_Bn : Bn = 0
   T_unit : κ
   hT_unit : T_unit ≠ 0
-  T_value : κ
-  hT_value : T_value = T_unit * Bn
 
 namespace RegularisedMellin
 
 variable {κ : Type*} [Field κ] {n s : ℕ} (M : RegularisedMellin κ n s)
+
+/-- 加回项（构造性定义）：`A₀i^{-n}/(s-n) - A₀/s`，不再是带 `hreg` 假设的
+    自由字段。 -/
+def reg : κ := M.A0 * M.iInv / ((s : κ) - (n : κ)) - M.A0 / (s : κ)
+
+/-- `T` 处的值（构造性定义）：单位乘 `B_n`，不再是带 `hT_value` 假设的字段。 -/
+def T_value : κ := M.T_unit * M.Bn
 
 /-- 加回项确实消去原函数在零点的两个发散幂：把两个分母乘回去后
     得到 `A₀i^{-n}` 与 `A₀` 的差，与
@@ -295,12 +310,12 @@ variable {κ : Type*} [Field κ] {n s : ℕ} (M : RegularisedMellin κ n s)
 theorem reg_cancels_divergent_powers :
     M.reg * ((s : κ) - (n : κ)) * (s : κ) =
       M.A0 * M.iInv * (s : κ) - M.A0 * ((s : κ) - (n : κ)) := by
-  rw [M.hreg]
+  unfold reg
   field_simp [M.hs_n, M.hs0]
 
 /-- 边界：`p | B_n` 使 `T` 处的值模 `𝔭` 为零。 -/
 theorem T_value_zero_iff : (M.T_value = 0 ↔ M.Bn = 0) := by
-  rw [M.hT_value]
+  unfold T_value
   constructor
   · intro hz
     exact (mul_eq_zero.mp hz).resolve_left M.hT_unit
@@ -544,23 +559,24 @@ end HerbrandRibetBranch
 
 /-! ## 4. 严格局部条件、提升障碍与 8.2 的两种输入 -/
 
-/-- 严格纤维的提升障碍模型。`x`、`y` 分别沿 `β_w`、`-β_a`；
+/- 严格纤维的提升障碍模型。`x`、`y` 分别沿 `β_w`、`-β_a`；
     `x` 在 p 分裂使 `M_x(-b)` 局部为 `κ(-b)⊕κ(a)`，短条件是
     `0⊕H¹(Q_p,κ(a))`。障碍群是
     `fib(RΓ(G,κ(-b))→RΓ(Q_p,κ(-b)))` 的二次上同调，即 `β_b` 障碍群，
     维数为 `r_b+1-1`。 -/
+/-- `β_b` 障碍群维数（构造性定义）：`r_b+1-1`，不再是带 `hdim` 假设的字段。 -/
+def obstructionDim (r_b : ℕ) : ℕ := r_b + 1 - 1
+
 structure StrictFiberData (X Y : Type*) [Zero X] [Zero Y] (r_b s_a : ℕ) where
   x : X
   y : Y
   hx : x ≠ 0
   /-- `s_a>0` 才给出非零的 `-β_a` 方向 `y`。 -/
   hy_of_s_a : 0 < s_a → y ≠ 0
-  obstructionDim : ℕ
-  hdim : obstructionDim = r_b + 1 - 1
   localSplit : Prop
   hlocalSplit : localSplit
   shortLift : Prop
-  lift_of_vanishing : obstructionDim = 0 → localSplit → shortLift
+  lift_of_vanishing : obstructionDim r_b = 0 → localSplit → shortLift
 
 namespace StrictFiberData
 
@@ -568,13 +584,13 @@ variable {X Y : Type*} [Zero X] [Zero Y] {r_b s_a : ℕ}
   (F : StrictFiberData X Y r_b s_a)
 
 /-- `r_b = 0` 时 `β_b` 障碍群维数 `r_b+1-1 = 0`。 -/
-theorem obstruction_vanishes (hrb : r_b = 0) : F.obstructionDim = 0 := by
-  have hd := F.hdim
+theorem obstruction_vanishes (hrb : r_b = 0) : obstructionDim r_b = 0 := by
+  unfold obstructionDim
   omega
 
 /-- 障碍消失 + 局部 p 分裂 ⇒ `y` 可提为 `M_x(-b)` 的短类。 -/
 theorem short_lift_of_rb_zero (hrb : r_b = 0) : F.shortLift :=
-  F.lift_of_vanishing (F.obstruction_vanishes hrb) F.hlocalSplit
+  F.lift_of_vanishing (obstruction_vanishes hrb) F.hlocalSplit
 
 end StrictFiberData
 
