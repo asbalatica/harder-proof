@@ -234,16 +234,26 @@ structure BettiInfinity where
   odd_p : Odd p
   primitive_lagrangian : Prop
   minusIndex : ℤ
-  minus_index_zero : minusIndex = 0
+  /-- 本原 Lagrangian 条件使无穷处的 minus 指数为零。 -/
+  minus_index_zero_of_primitive : primitive_lagrangian → minusIndex = 0
 
-lemma odd_p_ne_two (B : BettiInfinity) : B.p ≠ 2 := by
+namespace BettiInfinity
+
+variable (B : BettiInfinity)
+
+lemma odd_p_ne_two : B.p ≠ 2 := by
   rcases B.odd_p with ⟨k, hk⟩
   omega
+
+lemma minus_index_zero (hprim : B.primitive_lagrangian) : B.minusIndex = 0 :=
+  B.minus_index_zero_of_primitive hprim
+
+end BettiInfinity
 
 lemma wedge_valuation_with_infinity (B : BettiInfinity)
     (hprim : B.primitive_lagrangian) (v : ℤ) :
     v + B.minusIndex = v := by
-  rw [B.minus_index_zero, add_zero]
+  rw [B.minus_index_zero_of_primitive hprim, add_zero]
 
 /-- 完整结论：楔相对 `𝒟(T)` 的赋值（含换格与无穷处修正）为零。 -/
 theorem wedge_valuation_zero_with_corrections
