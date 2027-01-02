@@ -29,7 +29,23 @@ lattices to the filtered category, the Artin composition-series strictness, and 
 global-to-local cohomology input are recorded as explicit proposition parameters;
 all linear algebra, the square-zero averaging argument, the weight-interval
 compatibility and the kernel/cokernel extension of the obstruction sequence are
-proved outright. -/
+proved outright.
+
+§5.3 conditions list (literature inputs still present as explicit parameters,
+to be listed in the final dependency inventory):
+1. `FilteredSpace.finrank_eq_sum_graded`, `IsStrict` and the graded-rank bound in
+   `ArtinStrictFiltration`: the crystalline/Fontaine–Laffaille comparison and the
+   Artin composition-series strictness;
+2. `ShortLatticeFunctor.full`, `faithful`, `exact`: exact full faithfulness of the
+   short-lattice functor (the integral comparison functor itself);
+3. `SquareZeroCover` / `CoverInvolution` data and the invertibility of `2`;
+4. `ObstructionSequence.p_range`, `j_range`, `p_ker`, i.e. the low-degree long
+   exact sequence of the local-condition complex (global Poitou–Tate and local
+   duality, registered as `LocalObstructionExactness`).
+This round constructs the Artin strictness datum from strictness plus the
+graded-rank bound, and constructs the composite of exact full faithful functors
+(`comp`) together with `preserves_exact`, so the functor's `exact` field is no
+longer an orphan and the Z06 task-card item 2 has an actual construction. -/
 
 namespace Deform.Short
 
@@ -139,6 +155,18 @@ theorem artin_strict_graded_rank
     Module.finrank k (S.graded i) ≤ Nat.card A₀ :=
   h.2 i hi
 
+/-- Construct the Artin strictness datum from the two genuine conditions:
+    strictness of the filtered endomorphism and the uniform graded-rank bound
+    coming from the finite Artin ring.  `ArtinStrictFiltration` is a definition,
+    so this is an actual construction rather than a near-conclusion hypothesis. -/
+theorem artinStrictFiltration_of_isStrict_of_bound
+    (A₀ : Type*) [CommRing A₀] [Finite A₀]
+    (S : FilteredSpace k V N) (f : V →ₗ[k] V)
+    (hstrict : IsStrict S f)
+    (hbound : ∀ i < N, Module.finrank k (S.graded i) ≤ Nat.card A₀) :
+    ArtinStrictFiltration A₀ S f :=
+  ⟨hstrict, hbound⟩
+
 theorem artin_strict_total_rank
     (A₀ : Type*) [CommRing A₀] [Finite A₀]
     (S : FilteredSpace k V N) (f : V →ₗ[k] V)
@@ -224,6 +252,59 @@ theorem change_of_lattice_preserves_short
   refine ⟨hcomp, ?_⟩
   intro i hi
   exact Submodule.finrank_mono (hcomp i hi)
+
+/-- Exactness preservation as a theorem: consumes the `exact` field. -/
+theorem preserves_exact {X Y Z : ObjC} (f : HomC X Y) (g : HomC Y Z)
+    (hfg : ExactC f g) : ExactD (T.map f) (T.map g) :=
+  T.exact f g hfg
+
+/-- Composite of two exact, full and faithful short-lattice functors: an actual
+    construction (task-card item 2) consuming `full`, `faithful` and `exact` of
+    both factors.  Objects, morphisms and short-exactness predicates of the
+    middle and target categories are parameters as above. -/
+def comp
+    {ObjA ObjB ObjE : Type*}
+    {HomA : ObjA → ObjA → Type*} {HomB : ObjB → ObjB → Type*}
+    {HomE : ObjE → ObjE → Type*}
+    {F : ObjA → ObjB} {G : ObjB → ObjE}
+    {ExactA : ∀ {X Y Z : ObjA}, HomA X Y → HomA Y Z → Prop}
+    {ExactB : ∀ {X Y Z : ObjB}, HomB X Y → HomB Y Z → Prop}
+    {ExactE : ∀ {X Y Z : ObjE}, HomE X Y → HomE Y Z → Prop}
+    (T₁ : Harder.Deform.Short.ShortLatticeFunctor
+      ObjA ObjB HomA HomB F ExactA ExactB)
+    (U : Harder.Deform.Short.ShortLatticeFunctor
+      ObjB ObjE HomB HomE G ExactB ExactE) :
+    Harder.Deform.Short.ShortLatticeFunctor
+      ObjA ObjE HomA HomE (fun X => G (F X)) ExactA ExactE where
+  map := fun f => U.map (T₁.map f)
+  full := by
+    intro X Y g
+    obtain ⟨h, hh⟩ := U.full g
+    obtain ⟨f, hf⟩ := T₁.full h
+    exact ⟨f, by change U.map (T₁.map f) = g; rw [hf, hh]⟩
+  faithful := by
+    intro X Y f g h
+    exact T₁.faithful (U.faithful h)
+  exact := by
+    intro X Y Z f g hfg
+    exact U.exact (T₁.map f) (T₁.map g) (T₁.exact f g hfg)
+
+/-- The composite preserves exactness on a short exact pair. -/
+theorem comp_preserves_exact
+    {ObjA ObjB ObjE : Type*}
+    {HomA : ObjA → ObjA → Type*} {HomB : ObjB → ObjB → Type*}
+    {HomE : ObjE → ObjE → Type*}
+    {F : ObjA → ObjB} {G : ObjB → ObjE}
+    {ExactA : ∀ {X Y Z : ObjA}, HomA X Y → HomA Y Z → Prop}
+    {ExactB : ∀ {X Y Z : ObjB}, HomB X Y → HomB Y Z → Prop}
+    {ExactE : ∀ {X Y Z : ObjE}, HomE X Y → HomE Y Z → Prop}
+    (T₁ : Harder.Deform.Short.ShortLatticeFunctor
+      ObjA ObjB HomA HomB F ExactA ExactB)
+    (U : Harder.Deform.Short.ShortLatticeFunctor
+      ObjB ObjE HomB HomE G ExactB ExactE)
+    {X Y Z : ObjA} (f : HomA X Y) (g : HomA Y Z) (hfg : ExactA f g) :
+    ExactE ((comp T₁ U).map f) ((comp T₁ U).map g) :=
+  (comp T₁ U).exact f g hfg
 
 end ShortLatticeFunctor
 
