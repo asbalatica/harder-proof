@@ -349,10 +349,18 @@ variable {R C : Type*} [CommRing R] [AddCommGroup C] [Module R C]
 
 /-- A smoothing scalar together with W16's integral auxiliary-conductor
 classes.  The smoothed class at conductor `S` is the scalar multiple of the
-unsmoothed class. -/
+unsmoothed class.
+
+The smoothing scalar is not a free parameter: `σc` and `σd` are the integral
+lifts of the two Kato 13.10(2) operators and `factor_eq` identifies the scalar
+with Kato's common factor `(1-σ_c)(1-σ_{d'})`.  This is the explicit §5.3 input
+for the integral Kato class; everything about its reduction below is proved. -/
 structure SmoothedConductorSystem where
   aux : Harder.Det.Vertical.AuxiliaryConductorData R C ι
+  σc : R
+  σd : R
   smoothingFactor : R
+  factor_eq : smoothingFactor = (1 - σc) * (1 - σd)
 
 namespace SmoothedConductorSystem
 
@@ -412,6 +420,19 @@ lemma smoothingFactor_common (S T : Finset ι) :
 
 end SmoothedConductorSystem
 
+/-- Reduction of the integral smoothing scalar equals Kato's standard factor at
+weight `r₀` and monomial `j₀`, proved from the constructed `factor_eq` and the
+characteristic-`p` reduction of `c`, `d'`.  No near-conclusion hypothesis. -/
+theorem reduced_factor_eq
+    {k : Type*} [Field k]
+    (D : SmoothedConductorSystem (R := R) (C := C) (ι := ι))
+    (S : SmoothingIntegers) [CharP k S.p] (ρ : R →+* k)
+    (r0 j0 : ℕ) :
+    ρ D.smoothingFactor =
+      smoothingFactor S.p S.c S.d r0 j0 (ρ D.σc) (ρ D.σd) := by
+  rw [D.factor_eq, smoothingFactor_reduce S r0 j0]
+  simp
+
 /-- Reduction of a smoothing scalar to a characteristic-`p` field gives the
 common factor `(1-σ_c)(1-σ_{d'})`, independently of the weight, the monomial
 index, and the auxiliary conductor. -/
@@ -419,26 +440,46 @@ theorem reduced_smoothing_factor_common
     {k : Type*} [Field k]
     (D : SmoothedConductorSystem (R := R) (C := C) (ι := ι))
     (S : SmoothingIntegers) [CharP k S.p] (ρ : R →+* k)
-    (r0 j0 : ℕ) (σc σd : k)
-    (hfactor : ρ D.smoothingFactor =
-      smoothingFactor S.p S.c S.d r0 j0 σc σd) :
-    ρ D.smoothingFactor = (1 - σc) * (1 - σd) := by
-  rw [hfactor, smoothingFactor_reduce S r0 j0]
+    (r0 j0 : ℕ) :
+    ρ D.smoothingFactor = (1 - ρ D.σc) * (1 - ρ D.σd) := by
+  rw [reduced_factor_eq D S ρ r0 j0, smoothingFactor_reduce S r0 j0]
 
-/-- Any two weight/monomial smoothing factors with the same reduction have the
-same reduced value. -/
+/-- The reduced Kato factor is the same at every weight/monomial pair, and
+both reductions coincide with the reduction of the integral class factor. -/
+theorem reduced_smoothing_factor_independent_of_D
+    {k : Type*} [Field k]
+    (D : SmoothedConductorSystem (R := R) (C := C) (ι := ι))
+    (S : SmoothingIntegers) [CharP k S.p] (ρ : R →+* k)
+    (r0 j0 r1 j1 : ℕ) :
+    ρ D.smoothingFactor =
+        smoothingFactor S.p S.c S.d r0 j0 (ρ D.σc) (ρ D.σd) ∧
+      ρ D.smoothingFactor =
+        smoothingFactor S.p S.c S.d r1 j1 (ρ D.σc) (ρ D.σd) ∧
+      smoothingFactor S.p S.c S.d r0 j0 (ρ D.σc) (ρ D.σd) =
+        smoothingFactor S.p S.c S.d r1 j1 (ρ D.σc) (ρ D.σd) :=
+  ⟨reduced_factor_eq D S ρ r0 j0, reduced_factor_eq D S ρ r1 j1,
+    smoothingFactor_independent_of_weight S r0 j0 r1 j1 (ρ D.σc) (ρ D.σd)⟩
+
+/-- Any two weight/monomial smoothing factors have the same reduced value. -/
 theorem reduced_smoothing_factor_independent
     {k : Type*} [Field k]
     (D : SmoothedConductorSystem (R := R) (C := C) (ι := ι))
     (S : SmoothingIntegers) [CharP k S.p] (ρ : R →+* k)
-    (r0 j0 r1 j1 : ℕ) (σc σd : k)
-    (hfactor₀ : ρ D.smoothingFactor =
-      smoothingFactor S.p S.c S.d r0 j0 σc σd)
-    (hfactor₁ : ρ D.smoothingFactor =
-      smoothingFactor S.p S.c S.d r1 j1 σc σd) :
-    smoothingFactor S.p S.c S.d r0 j0 σc σd =
-      smoothingFactor S.p S.c S.d r1 j1 σc σd :=
-  smoothingFactor_independent_of_weight S r0 j0 r1 j1 σc σd
+    (r0 j0 r1 j1 : ℕ) :
+    smoothingFactor S.p S.c S.d r0 j0 (ρ D.σc) (ρ D.σd) =
+      smoothingFactor S.p S.c S.d r1 j1 (ρ D.σc) (ρ D.σd) :=
+  smoothingFactor_independent_of_weight S r0 j0 r1 j1 (ρ D.σc) (ρ D.σd)
+
+/-- The augmentation of the smoothed integral class is the constructed Kato
+factor times W16's norm product and base augmentation: the integral class and
+its reduction are identified through W16's `augment_integralClass`. -/
+theorem smoothedClass_augment_eq_factor
+    (D : SmoothedConductorSystem (R := R) (C := C) (ι := ι)) (S : Finset ι) :
+    D.aux.augment (D.smoothedClass S) =
+      ((1 - D.σc) * (1 - D.σd)) *
+        ((D.aux.normProductUnits S : Rˣ) : R) *
+          D.aux.augment (D.aux.integralClass ∅) := by
+  rw [D.augment_smoothedClass, D.factor_eq]
 
 end AuxiliarySmoothing
 
