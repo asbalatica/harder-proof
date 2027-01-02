@@ -24,3 +24,7 @@ Comparing the coefficients of $X$ gives Harder’s congruence for Hecke eigenval
 2. **OpenAI** · [The Birch and Swinnerton-Dyer conjecture for abelian varieties over number fields, Theorem 1.1](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/preprints/The-Birch-and-Swinnerton-Dyer-conjecture-for-abelian-varieties-over-number-fields-December-25-2026/build/main.tex#L155-L171). In Proposition 2.3 we apply the rank-zero case to $D=B_0\times B_0^\vee$, where $B_0$ is a twist of a modular abelian variety. We use finiteness of the Tate–Shafarevich group and the $p$-part of the leading coefficient formula.
 
 In §2 we also adapt the argument of [OpenAI, *Artin twists and the equivariant Birch and Swinnerton-Dyer conjecture*, §17](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/preprints/Artin-twists-and-the-equivariant-Birch-and-Swinnerton-Dyer-conjecture-December-25-2026/build/main.tex#L8698-L8767) from elliptic curves to modular abelian varieties.
+
+## Lean formalization
+
+The Lean formalization is in progress. Some results still depend on explicit mathematical hypotheses. The [progress report](Lean/README.md) records repairs and open proof obligations. See the [proof review requirements](Lean/AGENTS.md) and [task queue](Lean/QUEUE.txt) before contributing.
