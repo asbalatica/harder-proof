@@ -225,26 +225,32 @@ lemma special_value_eq_removed (E : LocalEulerData k) (L : k) :
 
 end LocalEulerData
 
-/-- Data for one embedding of `F = Q(g)`: a finite exceptional set of depths
-outside which every primitive twist at depth `m` has nonzero central value. -/
-structure EmbeddingNonvanishingData (p : ℕ) (ι : Type*) where
+/-- Data for all embeddings of `F = Q(g)` and all primitive twists.
+`Twist m` indexes the primitive twists at depth `m`; the map `twist` assigns
+to each index its order/conductor data.  For one embedding `i`, `centralValue
+i m ν` is the actual central value attached to twist `ν`.  The exceptional
+data is a finite set of depths containing every depth at which at least one
+such central value vanishes. -/
+structure EmbeddingNonvanishingData (p : ℕ) (ι : Type*) (Twist : ℕ → Type*) where
+  twist : ∀ m : ℕ, Twist m → PrimitiveTwist p m
   exceptional : ι → Finset ℕ
-  centralValue : ι → ℕ → ℂ
-  zero_mem_exceptional : ∀ i m, centralValue i m = 0 → m ∈ exceptional i
+  centralValue : ι → ∀ m : ℕ, Twist m → ℂ
+  zero_mem_exceptional : ∀ i m ν,
+    centralValue i m ν = 0 → m ∈ exceptional i
 
-/-- The union of the finitely many exceptional sets over all embeddings. -/
+/-- The union of the finitely many exceptional depth sets over all embeddings. -/
 noncomputable def exceptionalUnion {p : ℕ} {ι : Type*} [Fintype ι]
-    (D : EmbeddingNonvanishingData p ι) : Finset ℕ :=
+    {Twist : ℕ → Type*} (D : EmbeddingNonvanishingData p ι Twist) : Finset ℕ :=
   Finset.univ.biUnion D.exceptional
 
 /-- A common sufficiently deep level: strictly larger than every exceptional
 depth. -/
 noncomputable def commonDepth {p : ℕ} {ι : Type*} [Fintype ι]
-    (D : EmbeddingNonvanishingData p ι) : ℕ :=
+    {Twist : ℕ → Type*} (D : EmbeddingNonvanishingData p ι Twist) : ℕ :=
   (exceptionalUnion D).sup id + 1
 
-lemma commonDepth_gt {p : ℕ} {ι : Type*} [Fintype ι]
-    (D : EmbeddingNonvanishingData p ι) {i : ι} {m : ℕ}
+lemma commonDepth_gt {p : ℕ} {ι : Type*} [Fintype ι] {Twist : ℕ → Type*}
+    (D : EmbeddingNonvanishingData p ι Twist) {i : ι} {m : ℕ}
     (hm : commonDepth D ≤ m) : m ∉ D.exceptional i := by
   intro hmem
   have hlt : m ≤ (exceptionalUnion D).sup id :=
@@ -256,19 +262,32 @@ lemma commonDepth_gt {p : ℕ} {ι : Type*} [Fintype ι]
 sets over all embeddings, every primitive twist at every sufficiently deep
 level has nonzero central value simultaneously. -/
 theorem eventual_simultaneous_nonvanishing {p : ℕ} {ι : Type*} [Fintype ι]
-    (D : EmbeddingNonvanishingData p ι) :
-    ∀ i : ι, ∀ m : ℕ, commonDepth D ≤ m → D.centralValue i m ≠ 0 := by
-  intro i m hm hzero
-  exact commonDepth_gt D hm (D.zero_mem_exceptional i m hzero)
+    {Twist : ℕ → Type*} (D : EmbeddingNonvanishingData p ι Twist) :
+    ∀ (i : ι) (m : ℕ) (ν : Twist m),
+      commonDepth D ≤ m → D.centralValue i m ν ≠ 0 := by
+  intro i m ν hm hzero
+  exact commonDepth_gt D hm (D.zero_mem_exceptional i m ν hzero)
 
-/-- The product of all embeddings' central values at a common depth is
-nonzero when the depth is above the union of exceptional sets. -/
+/-- At a fixed embedding and a common deep level, all primitive twists have
+nonzero central values. -/
+theorem twists_nonzero_of_deep {p : ℕ} {ι : Type*} [Fintype ι]
+    {Twist : ℕ → Type*} (D : EmbeddingNonvanishingData p ι Twist)
+    {m : ℕ} [Fintype (Twist m)] (i : ι) (hm : commonDepth D ≤ m) :
+    ∀ ν : Twist m, D.centralValue i m ν ≠ 0 := by
+  intro ν
+  exact eventual_simultaneous_nonvanishing D i m ν hm
+
+/-- The product over all embeddings and all primitive twists at a common
+depth is nonzero when the depth is above the union of exceptional sets. -/
 theorem product_nonzero_of_deep {p : ℕ} {ι : Type*} [Fintype ι]
-    (D : EmbeddingNonvanishingData p ι) {m : ℕ} (hm : commonDepth D ≤ m) :
-    (∏ i : ι, D.centralValue i m) ≠ 0 := by
+    {Twist : ℕ → Type*} (D : EmbeddingNonvanishingData p ι Twist)
+    {m : ℕ} [Fintype (Twist m)] (hm : commonDepth D ≤ m) :
+    (∏ i : ι, ∏ ν : Twist m, D.centralValue i m ν) ≠ 0 := by
   rw [Finset.prod_ne_zero_iff]
   intro i _
-  exact eventual_simultaneous_nonvanishing D i m hm
+  rw [Finset.prod_ne_zero_iff]
+  intro ν _
+  exact eventual_simultaneous_nonvanishing D i m ν hm
 
 end ExceptionalSets
 
@@ -398,13 +417,15 @@ lemma shapiro_component_factor (ν : G →* ℂ) (D : G → ℂ) (e b : ℂ) :
   ring
 
 /-- A family of embeddings carrying the classes obtained from one common
-rational element.  The local reciprocal classes are all restrictions of this
-common class, as in the Shapiro comparison. -/
+rational element.  Different embeddings act on the common class through
+their transport maps; the local class is the transported value, not an
+identification of the numerical functions themselves. -/
 structure ReciprocityFamily (ι : Type*) [Fintype ι] where
   char : ι → G →* ℂ
-  localClass : ι → G → ℂ
+  transport : ι → (G → ℂ) → (G → ℂ)
   commonClass : G → ℂ
-  local_eq_common : ∀ i g, localClass i g = commonClass g
+  localClass : ι → G → ℂ
+  local_eq_transport : ∀ i, localClass i = transport i commonClass
 
 namespace ReciprocityFamily
 
@@ -414,13 +435,14 @@ variable {ι : Type*} [Fintype ι] (D : ReciprocityFamily (G := G) ι)
 noncomputable def component (i : ι) : ℂ :=
   ∑ g : G, D.char i g * D.localClass i g
 
-/-- All embeddings use the same restricted rational class. -/
-lemma component_eq_common (i : ι) :
-    D.component i = ∑ g : G, D.char i g * D.commonClass g := by
+/-- The local component is computed from the transported common class. -/
+lemma component_eq_transport (i : ι) :
+    D.component i =
+      ∑ g : G, D.char i g * D.transport i D.commonClass g := by
   unfold component
   apply Finset.sum_congr rfl
   intro g _
-  rw [D.local_eq_common i g]
+  rw [congrFun (D.local_eq_transport i) g]
 
 /-- The vector-valued reciprocal comparison at every embedding. -/
 theorem component_eq_transform {V : Type*} [AddCommGroup V] [Module ℂ V]
@@ -807,6 +829,8 @@ structure WeightTwoCoefficientAlgebra where
   hm : 1 ≤ m
   ϖ : O
   hϖ : Irreducible ϖ
+  /-- The residue characteristic at the chosen uniformizer is `p`. -/
+  p_mem_uniformizer_ideal : (p : O) ∈ Ideal.span {ϖ}
   U : R
   cyclotomic_relation : Polynomial.aeval U (shiftedCyclotomic p m O) = 0
   maximalIdeal_eq :
@@ -878,31 +902,43 @@ section DeepSpecialisation
 
 variable {p m : ℕ} {κ : Type*} [Fintype κ]
 
-/-- Data at a deep level: all central values for all embeddings are nonzero,
-all local Euler factors at `p` are one, and the fixed depth is at least the
-union bound for the exceptional sets. -/
-structure DeepWeightTwoLevel (p m : ℕ) (κ : Type*) [Fintype κ] where
-  nonvanishing : EmbeddingNonvanishingData p κ
+/-- Data at a deep level: all central values for all embeddings and all
+primitive twists are nonzero, all local Euler factors at `p` are one, and the
+fixed depth is at least the union bound for the exceptional sets. -/
+structure DeepWeightTwoLevel (p m : ℕ) (κ : Type*) [Fintype κ]
+    (Twist : ℕ → Type*) [Fintype (Twist m)] where
+  nonvanishing : EmbeddingNonvanishingData p κ Twist
   depth_bound : commonDepth nonvanishing ≤ m
-  euler : PrimitiveEulerFamily p m κ
+  euler : PrimitiveEulerFamily p m (κ × Twist m)
+  euler_compatible : ∀ (i : κ) (ν : Twist m),
+    (euler.twists (i, ν)) = nonvanishing.twist m ν
 
 namespace DeepWeightTwoLevel
 
-variable (L : DeepWeightTwoLevel p m κ)
+variable {Twist : ℕ → Type*} [Fintype (Twist m)]
+variable (L : DeepWeightTwoLevel p m κ Twist)
 
-lemma central_values_nonzero (i : κ) :
-    L.nonvanishing.centralValue i m ≠ 0 :=
-  eventual_simultaneous_nonvanishing L.nonvanishing i m L.depth_bound
+lemma central_values_nonzero (i : κ) (ν : Twist m) :
+    L.nonvanishing.centralValue i m ν ≠ 0 :=
+  eventual_simultaneous_nonvanishing L.nonvanishing i m ν L.depth_bound
+
+lemma twists_nonzero (i : κ) :
+    ∀ ν : Twist m, L.nonvanishing.centralValue i m ν ≠ 0 :=
+  twists_nonzero_of_deep L.nonvanishing i L.depth_bound
 
 lemma product_central_values_nonzero :
-    (∏ i : κ, L.nonvanishing.centralValue i m) ≠ 0 :=
+    (∏ i : κ, ∏ ν : Twist m, L.nonvanishing.centralValue i m ν) ≠ 0 :=
   product_nonzero_of_deep L.nonvanishing L.depth_bound
 
-lemma local_euler_eq_one (i : κ) : (L.euler.factor i).value = 1 :=
-  (L.euler.factor i).value_eq_one
+lemma local_euler_eq_one (q : κ × Twist m) : (L.euler.factor q).value = 1 :=
+  (L.euler.factor q).value_eq_one
+
+lemma local_euler_eq_one_of (i : κ) (ν : Twist m) :
+    (L.euler.factor (i, ν)).value = 1 :=
+  (L.euler.factor (i, ν)).value_eq_one
 
 lemma product_local_euler_eq_one :
-    (∏ i : κ, (L.euler.factor i).value) = 1 :=
+    (∏ q : κ × Twist m, (L.euler.factor q).value) = 1 :=
   L.euler.product_euler_eq_one
 
 end DeepWeightTwoLevel
@@ -927,10 +963,11 @@ all local Euler factors at `p` are one, and every weight-two coordinate is a
 unit (with no coordinate in `(λ,U)`). -/
 theorem deep_weightTwo_all_units
     {ι : Type*} [Fintype ι]
-    (L : DeepWeightTwoLevel p m κ)
+    {Twist : ℕ → Type*} [Fintype (Twist m)]
+    (L : DeepWeightTwoLevel p m κ Twist)
     (D : WeightTwoProductData (O := O) (R := R) ι) :
-    (∏ i : κ, L.nonvanishing.centralValue i m) ≠ 0 ∧
-      (∏ i : κ, (L.euler.factor i).value) = 1 ∧
+    (∏ i : κ, ∏ ν : Twist m, L.nonvanishing.centralValue i m ν) ≠ 0 ∧
+      (∏ q : κ × Twist m, (L.euler.factor q).value) = 1 ∧
       (∀ i : ι, IsUnit (D.coord i)) := by
   refine ⟨L.product_central_values_nonzero,
     L.product_local_euler_eq_one, ?_⟩
@@ -940,7 +977,8 @@ theorem deep_weightTwo_all_units
 /-- The exclusion restated with the deep-level hypotheses. -/
 theorem deep_weightTwo_exclude_nonunit
     {ι : Type*} [Fintype ι]
-    (L : DeepWeightTwoLevel p m κ)
+    {Twist : ℕ → Type*} [Fintype (Twist m)]
+    (L : DeepWeightTwoLevel p m κ Twist)
     (D : WeightTwoProductData (O := O) (R := R) ι)
     (C : WeightTwoCoordinateSpecialisation (O := O) (R := R))
     (i : ι) (hcoord : D.coord i = C.value) :
