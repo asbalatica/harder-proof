@@ -434,6 +434,12 @@ def InfinityParameter.ofWeightBounds {n t : ℤ} (h : WeightBounds n t) :
   odd_d := d_odd h
   distinct := w_ne_d h
 
+/-- 无穷处全局双线性型符号：正交型或辛型。 -/
+inductive BilinearSign where
+  | orthogonal
+  | symplectic
+  deriving DecidableEq
+
 /-- GT 定义 2.5.2 与定理 2.6.1 对实 Weil 群参数 `I_m` 的显式接口：
 奇指标局部因子只有交替型且无正交型；不同指标之间不能配对；整体正交符号
 在局部因子化后必在两个直和项上给出正交型。 -/
@@ -441,15 +447,13 @@ structure RealWeilInfinityTheory (P : InfinityParameter) where
   localSymplectic : ℤ → Prop
   localOrthogonal : ℤ → Prop
   crossPairing : ℤ → ℤ → Prop
-  globalOrthogonal : Prop
-  globalSymplectic : Prop
+  globalSign : BilinearSign
   symplectic_of_odd : ∀ {m : ℤ}, Odd m → localSymplectic m
   no_orthogonal_of_odd : ∀ {m : ℤ}, Odd m → ¬ localOrthogonal m
   no_cross_of_distinct : P.w ≠ P.d → ¬ crossPairing P.w P.d
   orthogonal_restricts :
-    globalOrthogonal →
+    globalSign = BilinearSign.orthogonal →
       crossPairing P.w P.d ∨ (localOrthogonal P.w ∧ localOrthogonal P.d)
-  sign_dichotomy : globalOrthogonal ∨ globalSymplectic
 
 /-- 无穷参数的两个局部因子均只有交替型，且指标不同不能互相配对。 -/
 theorem infinity_local_symplectic {P : InfinityParameter}
@@ -465,7 +469,7 @@ theorem infinity_no_cross_pairing {P : InfinityParameter}
 /-- 正交全局符号会迫使两个奇指标直和项正交，与局部分类矛盾（论文 414--419 行）。 -/
 theorem infinity_no_orthogonal_sign {P : InfinityParameter}
     (T : RealWeilInfinityTheory P) :
-    ¬ T.globalOrthogonal := by
+    T.globalSign ≠ BilinearSign.orthogonal := by
   intro horth
   rcases T.orthogonal_restricts horth with hcross | ⟨hw, _hd⟩
   · exact T.no_cross_of_distinct P.distinct hcross
@@ -474,15 +478,15 @@ theorem infinity_no_orthogonal_sign {P : InfinityParameter}
 /-- 辛型判据：无穷参数 `I_w ⊕ I_d` 必为辛型全局符号。 -/
 theorem infinity_symplectic_sign {P : InfinityParameter}
     (T : RealWeilInfinityTheory P) :
-    T.globalSymplectic := by
-  rcases T.sign_dichotomy with horth | hsym
-  · exact False.elim (infinity_no_orthogonal_sign T horth)
-  · exact hsym
+    T.globalSign = BilinearSign.symplectic := by
+  cases h : T.globalSign with
+  | orthogonal => exact False.elim (infinity_no_orthogonal_sign T h)
+  | symplectic => rfl
 
 structure SymplecticSignResult (P : InfinityParameter) where
   theory : RealWeilInfinityTheory P
-  notOrthogonal : ¬ theory.globalOrthogonal
-  symplectic : theory.globalSymplectic
+  notOrthogonal : theory.globalSign ≠ BilinearSign.orthogonal
+  symplectic : theory.globalSign = BilinearSign.symplectic
   localW : theory.localSymplectic P.w
   localD : theory.localSymplectic P.d
 
@@ -544,17 +548,20 @@ theorem twist_ne_self_of_unramified_ramified
   have hunit : χ i = 1 := Units.ext (by simpa using h0)
   exact hi hunit
 
+/-- 判别式 `D` 在素数 `q` 处分裂的算术条件（二次剩余）。 -/
+def SplitsAtQ (q : ℕ) (D : ℤ) : Prop :=
+  ∃ x : ℤ, (q : ℤ) ∣ x ^ 2 - D
+
 /-- 论文 442--447 行的逐处虚二次域选择：判别式负、在指定素数 `q` 分裂，
 并在另一个 Π 非分歧的素数处分歧（弱逼近输入）。 -/
 structure ImaginaryQuadraticChoice (I : Type*) [Group I] where
   discriminant : ℤ
   discriminant_negative : discriminant < 0
-  splitAtQ : Prop
-  split : splitAtQ
-  ramifiedAtSecond : Prop
-  ramified : ramifiedAtSecond
+  qPrime : ℕ
+  hqPrime : Nat.Prime qPrime
+  split : SplitsAtQ qPrime discriminant
   inertiaChar : I →* ℂˣ
-  ramified_iff : ramifiedAtSecond ↔ IsRamifiedChar inertiaChar
+  ramified : IsRamifiedChar inertiaChar
   secondLocalRep : I →* Module.End ℂ (Fin 4 → ℂ)
   second_unramified : IsUnramified secondLocalRep
 
@@ -564,7 +571,7 @@ variable (Q : ImaginaryQuadraticChoice I)
 
 /-- 第二个素数处的二次惯性角色确实分歧。 -/
 lemma char_ramified : IsRamifiedChar Q.inertiaChar :=
-  Q.ramified_iff.mp Q.ramified
+  Q.ramified
 
 /-- 二次自扭不可能：在 Π 非分歧的第二个素数处，分歧二次扭转改变惯性作用。 -/
 theorem no_self_twist :
@@ -572,12 +579,12 @@ theorem no_self_twist :
   twist_ne_self_of_unramified_ramified Q.inertiaChar Q.secondLocalRep
     Q.second_unramified Q.char_ramified
 
-/-- 弱逼近所选虚二次域的完整字段：负判别式、在指定处分裂、在第二处分歧，
+/-- 弱逼近所选虚二次域的完整字段：负判别式、在指定素数 `q` 分裂、在第二处分歧，
 且 Π 在该第二处非分歧。 -/
 lemma field_properties :
-    Q.discriminant < 0 ∧ Q.splitAtQ ∧ Q.ramifiedAtSecond ∧
-      IsUnramified Q.secondLocalRep :=
-  ⟨Q.discriminant_negative, Q.split, Q.ramified, Q.second_unramified⟩
+    Q.discriminant < 0 ∧ Nat.Prime Q.qPrime ∧ SplitsAtQ Q.qPrime Q.discriminant ∧
+      IsRamifiedChar Q.inertiaChar ∧ IsUnramified Q.secondLocalRep :=
+  ⟨Q.discriminant_negative, Q.hqPrime, Q.split, Q.ramified, Q.second_unramified⟩
 
 end ImaginaryQuadraticChoice
 
@@ -585,24 +592,28 @@ end ImaginaryQuadraticChoice
 排除自扭后循环基变换仍尖，分裂处局部参数不变，共轭自对偶且正则代数，
 故该有限处温和。 -/
 structure CyclicBaseChangeWitness (Q : ImaginaryQuadraticChoice I)
-    (w d : ℤ) where
-  baseChangeCuspidal : Prop
+    (w d : ℤ) (RepBC LocalParam : Type*) where
+  piBC : RepBC
+  localParamBC : LocalParam
+  localParamPi : LocalParam
+  IsCuspidal : RepBC → Prop
+  IsConjugateSelfDual : RepBC → Prop
+  IsTempered : LocalParam → Prop
   ac_cuspidal :
     ¬ (twistByChar Q.inertiaChar Q.secondLocalRep = Q.secondLocalRep) →
-      baseChangeCuspidal
-  localAgreement : Prop
-  bcgp_local : baseChangeCuspidal → localAgreement
-  conjugateSelfDual : Prop
-  conjugate_self_dual : conjugateSelfDual
-  tempered : Prop
+      IsCuspidal piBC
+  bcgp_local : IsCuspidal piBC → localParamBC = localParamPi
+  conjugate_self_dual : IsConjugateSelfDual piBC
   caraini :
-    baseChangeCuspidal → conjugateSelfDual → RegularAlgebraicWeights w d →
-      Q.splitAtQ → localAgreement → tempered
+    IsCuspidal piBC → IsConjugateSelfDual piBC → RegularAlgebraicWeights w d →
+      SplitsAtQ Q.qPrime Q.discriminant → localParamBC = localParamPi →
+        IsTempered localParamPi
 
 /-- 排除自扭后循环基变换尖，且分裂处局部参数与 Π_q 一致。 -/
 theorem cyclic_baseChange_cuspidal {Q : ImaginaryQuadraticChoice I}
-    {w d : ℤ} (C : CyclicBaseChangeWitness Q w d) :
-    C.baseChangeCuspidal ∧ C.localAgreement := by
+    {w d : ℤ} {RepBC LocalParam : Type*}
+    (C : CyclicBaseChangeWitness Q w d RepBC LocalParam) :
+    C.IsCuspidal C.piBC ∧ C.localParamBC = C.localParamPi := by
   have hno := Q.no_self_twist
   have hbc := C.ac_cuspidal hno
   exact ⟨hbc, C.bcgp_local hbc⟩
@@ -610,18 +621,19 @@ theorem cyclic_baseChange_cuspidal {Q : ImaginaryQuadraticChoice I}
 /-- 论文 442--454 行的有限处温和性：逐处选择虚二次域后，由 AC、BCGP、
 权计算与 Caraiani 推论 5.9 得 `Π_q` 温和。 -/
 theorem finite_tempered_of_cyclic_base_change {Q : ImaginaryQuadraticChoice I}
-    {w d : ℤ} (C : CyclicBaseChangeWitness Q w d)
+    {w d : ℤ} {RepBC LocalParam : Type*}
+    (C : CyclicBaseChangeWitness Q w d RepBC LocalParam)
     (R : RegularAlgebraicWeights w d) :
-    C.tempered := by
+    C.IsTempered C.localParamPi := by
   obtain ⟨hbc, hloc⟩ := cyclic_baseChange_cuspidal C
   exact C.caraini hbc C.conjugate_self_dual R Q.split hloc
 
 /-- 对每个有限处独立选择虚二次域，得到全体有限处温和。 -/
-theorem all_finite_places_tempered {Place : Type*} {w d : ℤ}
+theorem all_finite_places_tempered {Place RepBC LocalParam : Type*} {w d : ℤ}
     (R : RegularAlgebraicWeights w d)
     (Q : Place → ImaginaryQuadraticChoice I)
-    (C : ∀ q : Place, CyclicBaseChangeWitness (Q q) w d) :
-    ∀ q : Place, (C q).tempered := by
+    (C : ∀ q : Place, CyclicBaseChangeWitness (Q q) w d RepBC LocalParam) :
+    ∀ q : Place, (C q).IsTempered (C q).localParamPi := by
   intro q
   exact finite_tempered_of_cyclic_base_change (C q) R
 
@@ -719,22 +731,22 @@ lemma SpecifiedFiniteTarget.tempered {Place Param LocalChoice Member Inf : Type*
   · rw [T.generic_at_auxiliary v h]
     exact S.generic_tempered v
 
-/-- 简单参数 `Π[1]` 的两项已核实性质：辛型符号与模中心分量群平凡。 -/
-structure SimpleParameter where
-  symplectic : Prop
-  componentGroupModuloCenterTrivial : Prop
-  symplectic_h : symplectic
-  component_group_mod_center_h : componentGroupModuloCenterTrivial
+/-- 简单参数 `Π[1]` 的两项已核实性质：辛型符号结果与模中心分量群平凡。 -/
+structure SimpleParameter (P : InfinityParameter) (CompGrp : Type*) where
+  signResult : SymplecticSignResult P
+  component_subsingleton : Subsingleton CompGrp
 
 /-- GSpLL、Gan--Takeda 内窥包一致性与重数公式的显式上游接口。 -/
 structure GSpin5PacketInputs {Place Param LocalChoice Member Inf : Type*}
-    (S : SimplePacketSystem Place Param LocalChoice Member Inf) where
-  partialExteriorSquarePole : Prop
+    (S : SimplePacketSystem Place Param LocalChoice Member Inf)
+    (PInf : InfinityParameter) (CompGrp : Type*) where
+  extSquarePoleOrder : ℕ
   pole_of_symplectic :
-    ∀ (P : SimpleParameter), P.symplectic →
-      P.componentGroupModuloCenterTrivial → partialExteriorSquarePole
+    ∀ (P : SimpleParameter PInf CompGrp),
+      P.signResult.theory.globalSign = BilinearSign.symplectic →
+      Subsingleton CompGrp → 0 < extSquarePoleOrder
   gspll :
-    partialExteriorSquarePole →
+    0 < extSquarePoleOrder →
       ∃ m : Member, S.packet m ∧ S.globallyGeneric m ∧ S.cuspidal m
   ganTakeda :
     ∀ (v : Place) (l₁ l₂ : LocalChoice),
@@ -756,10 +768,11 @@ structure GSpin5PacketInputs {Place Param LocalChoice Member Inf : Type*}
 theorem exists_specified_finite_member
     {Place Param LocalChoice Member Inf : Type*}
     {S : SimplePacketSystem Place Param LocalChoice Member Inf}
-    (U : GSpin5PacketInputs S) (P : SimpleParameter)
+    {PInf : InfinityParameter} {CompGrp : Type*}
+    (U : GSpin5PacketInputs S PInf CompGrp) (P : SimpleParameter PInf CompGrp)
     (T : SpecifiedFiniteTarget S) (inf : Inf) (hinf : S.isDiscreteSeries inf) :
     ∃! m : Member, S.packet m ∧ S.finite m = T.finite ∧ S.infinity m = inf := by
-  have hpole := U.pole_of_symplectic P P.symplectic_h P.component_group_mod_center_h
+  have hpole := U.pole_of_symplectic P P.signResult.symplectic P.component_subsingleton
   obtain ⟨base, hbaseP, _, _⟩ := U.gspll hpole
   have hsame : ∀ v : Place, S.samePacket (S.finite base v) (T.finite v) := by
     intro v
@@ -772,7 +785,8 @@ theorem exists_specified_finite_member
 theorem both_discrete_series_occur
     {Place Param LocalChoice Member Inf : Type*}
     {S : SimplePacketSystem Place Param LocalChoice Member Inf}
-    (U : GSpin5PacketInputs S) (P : SimpleParameter)
+    {PInf : InfinityParameter} {CompGrp : Type*}
+    (U : GSpin5PacketInputs S PInf CompGrp) (P : SimpleParameter PInf CompGrp)
     (T : SpecifiedFiniteTarget S) :
     (∃! m : Member,
         S.packet m ∧ S.finite m = T.finite ∧ S.infinity m = S.holomorphic) ∧
@@ -806,7 +820,8 @@ structure WallachTheorem {Place Param LocalChoice Member Inf : Type*}
 theorem holomorphic_member_cuspidal
     {Place Param LocalChoice Member Inf : Type*}
     {S : SimplePacketSystem Place Param LocalChoice Member Inf}
-    (U : GSpin5PacketInputs S) (P : SimpleParameter)
+    {PInf : InfinityParameter} {CompGrp : Type*}
+    (U : GSpin5PacketInputs S PInf CompGrp) (P : SimpleParameter PInf CompGrp)
     (T : SpecifiedFiniteTarget S) (W : WallachTheorem S) :
     ∃! m : Member,
       S.packet m ∧ S.finite m = T.finite ∧
@@ -834,7 +849,8 @@ structure HolomorphicSelection {Place Param LocalChoice Member Inf : Type*}
 theorem exists_holomorphic_selection
     {Place Param LocalChoice Member Inf : Type*}
     {S : SimplePacketSystem Place Param LocalChoice Member Inf}
-    (U : GSpin5PacketInputs S) (P : SimpleParameter)
+    {PInf : InfinityParameter} {CompGrp : Type*}
+    (U : GSpin5PacketInputs S PInf CompGrp) (P : SimpleParameter PInf CompGrp)
     (T : SpecifiedFiniteTarget S) (W : WallachTheorem S) :
     Nonempty (HolomorphicSelection (S := S) T) := by
   obtain ⟨m, hm, _⟩ := holomorphic_member_cuspidal U P T W
@@ -852,7 +868,8 @@ theorem holomorphic_parameters_and_cuspidality
     {n t : ℤ} (h : WeightBounds n t)
     {Place Param LocalChoice Member Inf : Type*}
     {S : SimplePacketSystem Place Param LocalChoice Member Inf}
-    (U : GSpin5PacketInputs S) (P : SimpleParameter)
+    {PInf : InfinityParameter} {CompGrp : Type*}
+    (U : GSpin5PacketInputs S PInf CompGrp) (P : SimpleParameter PInf CompGrp)
     (T : SpecifiedFiniteTarget S) (W : WallachTheorem S) :
     harishChandraParam (WeightBounds.w n t)
         (WeightBounds.b n t - WeightBounds.a n t) =
@@ -885,12 +902,11 @@ structure LevelOneSpinTransfer (Source Target : Type*)
   targetCuspidal : Target → Prop
   weightSet : Finset ℚ
   weightSet_eq : weightSet = levelOneGL4Weights w d
-  chLBijection : Prop
   chL_bijection_of_weights :
     weightSet = levelOneGL4Weights w d → Even j → 0 < j → 3 ≤ k →
-      chLBijection
+      Function.Bijective transfer
   cuspidal_of_chL :
-    chLBijection → ∀ s : Source, targetCuspidal (transfer s)
+    Function.Bijective transfer → ∀ s : Source, targetCuspidal (transfer s)
 
 /-- 一级转移：权范围自动给出 `j` 偶正、`k ≥ 3`，故 ChL 双射适用且输出尖。 -/
 theorem levelOne_transfer_cuspidal {Source Target : Type*} {n t : ℤ}
@@ -908,11 +924,10 @@ theorem levelOne_transfer_cuspidal {Source Target : Type*} {n t : ℤ}
   exact L.cuspidal_of_chL hbij s
 
 /-- 带路线标签的转移输出，使一级与辅助层结果不混用。 -/
-structure TaggedTransferOutput (Target : Type*) where
+structure TaggedTransferOutput (Target : Type*) (IsCuspidal : Target → Prop) where
   regime : TransferRegime
   target : Target
-  cuspidal : Prop
-  cuspidal_h : cuspidal
+  cuspidal_h : IsCuspidal target
 
 def levelOneRouteOutput {Source Target : Type*} {n t : ℤ}
     (h : WeightBounds n t)
@@ -920,10 +935,9 @@ def levelOneRouteOutput {Source Target : Type*} {n t : ℤ}
       (WeightBounds.w n t)
       (WeightBounds.b n t - WeightBounds.a n t)
       (WeightBounds.j n t) (WeightBounds.k n t))
-    (s : Source) : TaggedTransferOutput Target where
+    (s : Source) : TaggedTransferOutput Target L.targetCuspidal where
   regime := TransferRegime.levelOne
   target := L.transfer s
-  cuspidal := L.targetCuspidal (L.transfer s)
   cuspidal_h := levelOne_transfer_cuspidal h L s
 
 /-- 辅助层转移输出：保留指定的球面/辅助有限分量，取全纯离散系列并为尖。 -/
@@ -943,7 +957,8 @@ structure AuxiliaryRouteOutput {Place Param LocalChoice Member Inf : Type*}
 theorem exists_auxiliary_route_output
     {Place Param LocalChoice Member Inf : Type*}
     {S : SimplePacketSystem Place Param LocalChoice Member Inf}
-    (U : GSpin5PacketInputs S) (P : SimpleParameter)
+    {PInf : InfinityParameter} {CompGrp : Type*}
+    (U : GSpin5PacketInputs S PInf CompGrp) (P : SimpleParameter PInf CompGrp)
     (T : SpecifiedFiniteTarget S) (W : WallachTheorem S) :
     Nonempty (AuxiliaryRouteOutput T) := by
   obtain ⟨m, hm, _⟩ := holomorphic_member_cuspidal U P T W
@@ -1094,23 +1109,29 @@ theorem compare_levelOne_auxiliary_attached
 
 /-- Chebotarev--Brauer--Nesbitt 的半单表示比较接口：几乎处处 Frobenius
 特征多项式相同即给出四维表示的等价。 -/
-structure FrobeniusPolynomialComparison where
+structure FrobeniusPolynomialComparison (Place : Type*) where
   rho₁ : Upstream.GLn.Rep G E 4
   rho₂ : Upstream.GLn.Rep G E 4
   semisimple₁ : Upstream.GLn.IsSemisimple rho₁
   semisimple₂ : Upstream.GLn.IsSemisimple rho₂
-  characteristicPolynomialsAgree : Prop
-  characteristicPolynomialsAgree_h : characteristicPolynomialsAgree
+  bad : Set Place
+  bad_finite : bad.Finite
+  frob : Place → G
+  charpoly_agree :
+    ∀ v : Place, v ∉ bad →
+      ((rho₁ (frob v)).val).charpoly = ((rho₂ (frob v)).val).charpoly
   chebotarevBrauerNesbitt :
     Upstream.GLn.IsSemisimple rho₁ → Upstream.GLn.IsSemisimple rho₂ →
-      characteristicPolynomialsAgree → Upstream.GLn.IsEquivalent rho₁ rho₂
+      (∀ v : Place, v ∉ bad →
+        ((rho₁ (frob v)).val).charpoly = ((rho₂ (frob v)).val).charpoly) →
+        Upstream.GLn.IsEquivalent rho₁ rho₂
 
 /-- 论文 477--478 行：由好素数处的特征多项式比较和 CBN 得附随表示等价。 -/
 theorem cbn_attached_representations_equivalent
-    (C : FrobeniusPolynomialComparison (G := G) (E := E)) :
+    {Place : Type*}
+    (C : FrobeniusPolynomialComparison (G := G) (E := E) Place) :
     Upstream.GLn.IsEquivalent C.rho₁ C.rho₂ :=
-  C.chebotarevBrauerNesbitt C.semisimple₁ C.semisimple₂
-    C.characteristicPolynomialsAgree_h
+  C.chebotarevBrauerNesbitt C.semisimple₁ C.semisimple₂ C.charpoly_agree
 
 end AttachedRepresentationComparison
 
