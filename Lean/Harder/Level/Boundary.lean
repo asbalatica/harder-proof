@@ -38,53 +38,64 @@ namespace Harder.Level.Boundary
 
 /-! ## 1. 主层分支上的有限系数 Pink 边界限制 -/
 
-/-- 主层共同数据：`3 ∣ N` 消去稳定子，`p ∤ N`，且剩余表示在
-`E=ℚ(μ_N)` 上仍绝对单（论文 4327--4346 行）。 -/
-structure PrincipalTameLevel where
+/-- 主层共同数据：`3 ∣ N` 消去稳定子，`p ∤ N`，且剩余表示限制在
+`coverSubgroup`（对应 `E=ℚ(μ_N)`）上仍绝对单、覆盖域不交（论文 4327--4346 行）。 -/
+structure PrincipalTameLevel (G E V : Type*) [Group G] [Field E]
+    [AddCommGroup V] [Module E V] where
   p : ℕ
   N : ℕ
   hp : Nat.Prime p
   h3 : 3 ∣ N
   hpN : ¬ p ∣ N
-  residualOnCoverSimple : Prop
-  residual_simple_on_cover : residualOnCoverSimple
-  coverFieldDisjoint : Prop
-  minkowski_disjoint : coverFieldDisjoint
+  coverSubgroup : Subgroup G
+  kernelSubgroup : Subgroup G
+  rho : G →* (V →ₗ[E] V)
+  residual_simple_on_cover :
+    ∀ W : Submodule E V,
+      (∀ g ∈ coverSubgroup, ∀ v ∈ W, rho g v ∈ W) → W = ⊥ ∨ W = ⊤
+  cover_disjoint : coverSubgroup ⊔ kernelSubgroup = ⊤
 
-/-- 一个边界 Levi 分支：`D = GL_r × D_h`，其中 `Γ_ℓ` 是
-`GL_r(ℤ) → GL_r(ℤ/Nℤ)` 的同余核，`K_h(N)` 中心化 `Γ_ℓ`，且按
-Hochschild--Serre 先取 `U_N` 再取 `Γ_ℓ`。 -/
-structure BoundaryLeviBranch where
+lemma PrincipalTameLevel.coprime_p_N {G E V : Type*} [Group G] [Field E]
+    [AddCommGroup V] [Module E V] (D : PrincipalTameLevel G E V) :
+    Nat.Coprime D.p D.N :=
+  D.hp.coprime_iff_not_dvd.mpr D.hpN
+
+/-- 一个边界 Levi 分支：`D = GL_r × D_h`，其中 `gammaL` 是同余核 `modN.ker`，
+`kh` 中心化 `gammaL`，且 `unipotent` 是正规子群（先取 `U_N` 再取 `Γ_ℓ`）。 -/
+structure BoundaryLeviBranch (G Hmod : Type*) [Group G] [Group Hmod] where
   linearRank : ℕ
   lowerGenus : ℕ
-  gammaL_congruence_kernel : Prop
-  khCentralisesGammaL : Prop
-  unipotentFirst : Prop
-  gammaL_spec : gammaL_congruence_kernel
-  kh_spec : khCentralisesGammaL
-  unipotent_spec : unipotentFirst
+  gammaL : Subgroup G
+  kh : Subgroup G
+  unipotent : Subgroup G
+  modN : G →* Hmod
+  gammaL_eq_ker : gammaL = modN.ker
+  kh_centralises_gammaL : ∀ k ∈ kh, ∀ γ ∈ gammaL, k * γ = γ * k
+  unipotent_normal : unipotent.Normal
 
 /-- 有限系数环 `A` 上的 Pink 边界限制：限制映射到各分支系数模的直和，
-且在局部化之前等于逐分支限制的乘积。 `Stratum` 枚举主层边界分支。 -/
+且在未局部化的有限系数环 `[Finite A]` 上等于逐分支限制的乘积。 -/
 structure PinkBoundaryRestriction
-    (A H C Stratum : Type*) [CommRing A] [Finite A]
+    (A H C Stratum G Hmod : Type*) [CommRing A] [Finite A]
     [AddCommGroup H] [Module A H]
     [AddCommGroup C] [Module A C]
-    [Fintype Stratum] (D : PrincipalTameLevel) where
-  branch : Stratum → BoundaryLeviBranch
+    [Fintype Stratum] [Group G] [Group Hmod]
+    {Gl E V : Type*} [Group Gl] [Field E] [AddCommGroup V] [Module E V]
+    (D : PrincipalTameLevel Gl E V) where
+  branch : Stratum → BoundaryLeviBranch G Hmod
   restriction : H →ₗ[A] (Stratum → C)
   branchRestriction : Stratum → H →ₗ[A] C
   pink_formula : ∀ (x : H) (s : Stratum),
     restriction x s = branchRestriction s x
-  before_localisation : Prop
-  before_localisation_h : before_localisation
 
 namespace PinkBoundaryRestriction
 
-variable {A H C Stratum : Type*} [CommRing A] [Finite A]
+variable {A H C Stratum G Hmod Gl E V : Type*} [CommRing A] [Finite A]
   [AddCommGroup H] [Module A H] [AddCommGroup C] [Module A C]
-  [Fintype Stratum] {D : PrincipalTameLevel}
-  (P : PinkBoundaryRestriction A H C Stratum D)
+  [Fintype Stratum] [Group G] [Group Hmod]
+  [Group Gl] [Field E] [AddCommGroup V] [Module E V]
+  {D : PrincipalTameLevel Gl E V}
+  (P : PinkBoundaryRestriction A H C Stratum G Hmod D)
 
 /-- Pink 公式在单个分支上的显式取值。 -/
 @[simp] lemma restriction_apply (x : H) (s : Stratum) :
@@ -108,12 +119,14 @@ lemma restriction_eq_zero_of_branches {x : H}
     P.restriction x = 0 :=
   (P.restriction_eq_zero_iff x).mpr h
 
-/-- 边界分支数与 Levi 秩、属数记录。 -/
+/-- 边界分支的具体群论性质：同余核、中心化与幂零正规子群。 -/
 lemma branch_properties (s : Stratum) :
-    (P.branch s).gammaL_congruence_kernel ∧
-      (P.branch s).khCentralisesGammaL ∧
-      (P.branch s).unipotentFirst :=
-  ⟨(P.branch s).gammaL_spec, (P.branch s).kh_spec, (P.branch s).unipotent_spec⟩
+    (P.branch s).gammaL = (P.branch s).modN.ker ∧
+      (∀ k ∈ (P.branch s).kh, ∀ γ ∈ (P.branch s).gammaL, k * γ = γ * k) ∧
+      (P.branch s).unipotent.Normal :=
+  ⟨(P.branch s).gammaL_eq_ker,
+    (P.branch s).kh_centralises_gammaL,
+    (P.branch s).unipotent_normal⟩
 
 end PinkBoundaryRestriction
 
@@ -270,8 +283,6 @@ structure CompactLeviContinuousLattice (D T V : Type*) [Group D]
   equivariant : ∀ (d : D) (x : T),
     localize (actionT d x) = actionV d (localize x)
   p_dense : ∀ v : V, ∃ n : ℕ, ∃ x : T, (p ^ n) • v = localize x
-  stable_lattice : Prop
-  stable_lattice_h : stable_lattice
 
 namespace CompactLeviContinuousLattice
 
@@ -512,25 +523,26 @@ end LeviWeights
 section IdempotentMiddle
 
 /-- 完备群环像中的幂等元提升数据：剩余商中的本原幂等元 `eBar` 提升为
-`e`，提升与层映射及 Hecke 算子交换（论文 4504--4514 行）。 -/
-structure IdempotentLiftingData (R B : Type*) [CommRing R] [CommRing B] where
+`e`，提升在层映射与 Hecke 算子作用下保持不变（论文 4504--4514 行）。 -/
+structure IdempotentLiftingData (R B ιL ιH : Type*) [CommRing R] [CommRing B] where
   pi : R →+* B
   eBar : B
   eBar_idem : eBar * eBar = eBar
   e : R
   e_idem : e * e = e
   lift_e : pi e = eBar
-  commutesLevelMaps : Prop
-  commutes_level_maps : commutesLevelMaps
-  commutesHecke : Prop
-  commutes_hecke : commutesHecke
+  levelHom : ιL → (R →+* R)
+  heckeHom : ιH → (R →+* R)
+  commutes_level_maps : ∀ i : ιL, levelHom i e = e
+  commutes_hecke : ∀ j : ιH, heckeHom j e = e
 
 theorem idempotent_lifting_properties
-    {R B : Type*} [CommRing R] [CommRing B]
-    (D : IdempotentLiftingData R B) :
+    {R B ιL ιH : Type*} [CommRing R] [CommRing B]
+    (D : IdempotentLiftingData R B ιL ιH) :
     D.e * D.e = D.e ∧ D.pi D.e = D.eBar ∧
       D.eBar * D.eBar = D.eBar ∧
-      D.commutesLevelMaps ∧ D.commutesHecke :=
+      (∀ i : ιL, D.levelHom i D.e = D.e) ∧
+      (∀ j : ιH, D.heckeHom j D.e = D.e) :=
   ⟨D.e_idem, D.lift_e, D.eBar_idem, D.commutes_level_maps, D.commutes_hecke⟩
 
 variable {k V : Type*} [Field k] [AddCommGroup V] [Module k V]
