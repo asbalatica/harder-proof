@@ -223,23 +223,25 @@ lemma finrank_quotient_eq_eigenspace [FiniteDimensional k V] :
 end FrickeHeckeSystem
 
 /-- 分歧重数一输入（Buzzard 附录定理 6.1）：在 `2<n<p` 且残差行列式在
-`p` 分歧时，Jacobian 扭结特征空间的维数为二。 -/
+`p` 分歧（即惯性群 `I` 上非平凡）时，Jacobian 扭结特征空间的维数为二。 -/
 structure RamifiedMultiplicityOneData (k V : Type*) [Field k]
-    [AddCommGroup V] [Module k V] (F : FrickeHeckeSystem k V) where
+    [AddCommGroup V] [Module k V] (F : FrickeHeckeSystem k V)
+    (I : Type*) [Group I] where
   n : ℕ
   p : ℕ
   hp : Nat.Prime p
   two_lt_n : 2 < n
   n_lt_p : n < p
-  determinant_ramified_at_p : Prop
-  determinant_ramified : determinant_ramified_at_p
+  detChar : I →* kˣ
+  determinant_ramified : ∃ g : I, detChar g ≠ 1
   buzzard_eigenspace_dim : Module.finrank k F.eigenspace = 2
 
 /-- 分歧重数一以及 Fricke 配对给出 Hecke 商维数二（论文 1412--1425 行）。 -/
 theorem ramified_multiplicity_one_to_hecke_quotient
-    {k V : Type*} [Field k] [AddCommGroup V] [Module k V] [FiniteDimensional k V]
-    (F : FrickeHeckeSystem k V) (D : RamifiedMultiplicityOneData k V F) :
-    Nat.Prime D.p ∧ 2 < D.n ∧ D.n < D.p ∧ D.determinant_ramified_at_p ∧
+    {k V I : Type*} [Field k] [AddCommGroup V] [Module k V] [FiniteDimensional k V]
+    [Group I]
+    (F : FrickeHeckeSystem k V) (D : RamifiedMultiplicityOneData k V F I) :
+    Nat.Prime D.p ∧ 2 < D.n ∧ D.n < D.p ∧ (∃ g : I, D.detChar g ≠ 1) ∧
       Module.finrank k F.eigenspace = 2 ∧
       Module.finrank k (V ⧸ F.idealImage) = 2 := by
   have hquot : Module.finrank k (V ⧸ F.idealImage) =
@@ -290,7 +292,7 @@ lemma ResidualQuotientData.target_finrank
     Module.finrank k Target = 2 := Q.finrank_eq_two
 
 /-- RS 附录定理 6.1 的权二提升数据及论文 1426--1442 行的算术后果。 -/
-structure WeightTwoLiftData (k Target : Type*) [Field k]
+structure WeightTwoLiftData (k Target Form : Type*) [Field k]
     [AddCommGroup Target] [Module k Target] where
   n : ℕ
   p : ℕ
@@ -301,27 +303,26 @@ structure WeightTwoLiftData (k Target : Type*) [Field k]
   n_eq : n = m + 2
   m_pos : 0 < m
   quotient : ResidualQuotientData k Target m
-  liftExists : Prop
-  lift_exists : liftExists
+  liftForm : Form
+  liftWeight : ℕ
+  liftWeight_eq : liftWeight = 2
   /-- 行列式给出的剩余 nebentypus 在生成元上的值 `ω^{-m}`，其阶为 `p-1`。 -/
   nebentypusGenerator : ℂˣ
   nebentypusOrder : orderOf nebentypusGenerator = p - 1
-  levelOne : Prop
-  levelPrime : Prop
-  level_cases : levelOne ∨ levelPrime
-  levelOne_nebentypus_trivial : levelOne → nebentypusGenerator ^ (-(m : ℤ)) = 1
-  hasCM : Prop
-  cmFiniteConductorOne : Prop
-  cm_forces_conductorOne : hasCM → cmFiniteConductorOne
+  level : ℕ
+  level_cases : level = 1 ∨ level = p
+  levelOne_nebentypus_trivial : level = 1 → nebentypusGenerator ^ (-(m : ℤ)) = 1
+  cmConductor : Option ℕ
+  cm_forces_conductorOne : ∀ c : ℕ, cmConductor = some c → c = 1
   infinity_minusOne_exponent : ℤ
   infinity_exponent_eq : infinity_minusOne_exponent = 1
   conductorOne_incompatible :
-    cmFiniteConductorOne → infinity_minusOne_exponent = 1 → False
+    cmConductor = some 1 → infinity_minusOne_exponent = 1 → False
 
 namespace WeightTwoLiftData
 
-variable {k Target : Type*} [Field k] [AddCommGroup Target] [Module k Target]
-  (D : WeightTwoLiftData k Target)
+variable {k Target Form : Type*} [Field k] [AddCommGroup Target] [Module k Target]
+  (D : WeightTwoLiftData k Target Form)
 
 /-- `m>0` 且 `m<p-1`，故剩余 nebentypus `ω^{-m}` 非平凡。 -/
 lemma nebentypus_nontrivial :
@@ -358,27 +359,30 @@ lemma nebentypus_nontrivial :
   omega
 
 /-- 非平凡剩余 nebentypus 排除一级，故提升的层为素数 `p`。 -/
-lemma level_is_prime : D.levelPrime := by
+lemma level_is_prime : D.level = D.p := by
   rcases D.level_cases with h1 | hp
   · exact False.elim (D.nebentypus_nontrivial (D.levelOne_nebentypus_trivial h1))
   · exact hp
 
 /-- 素数层与无穷型在 `-1` 上指数一不相容，故权二新形式 `g` 非 CM
 （论文 1439--1441 行）。 -/
-lemma no_CM : ¬ D.hasCM := by
-  intro hcm
-  exact D.conductorOne_incompatible
-    (D.cm_forces_conductorOne hcm) D.infinity_exponent_eq
+lemma no_CM : D.cmConductor = none := by
+  cases hcm : D.cmConductor with
+  | none => rfl
+  | some c =>
+      have hc : c = 1 := D.cm_forces_conductorOne c hcm
+      subst hc
+      exact False.elim (D.conductorOne_incompatible hcm D.infinity_exponent_eq)
 
 /-- 权二提升的全部已验证性质与指定剩余商维数。 -/
 theorem lift_and_residual_properties :
     Nat.Prime D.p ∧ 2 < D.n ∧ D.n < D.p ∧ D.n = D.m + 2 ∧
-      D.liftExists ∧
+      D.liftWeight = 2 ∧
       Function.Surjective D.quotient.momentToTarget ∧
       Module.finrank k Target = 2 ∧
       D.nebentypusGenerator ^ (-(D.m : ℤ)) ≠ 1 ∧
-      D.levelPrime ∧ ¬ D.hasCM :=
-  ⟨D.hp, D.two_lt_n, D.n_lt_p, D.n_eq, D.lift_exists,
+      D.level = D.p ∧ D.cmConductor = none :=
+  ⟨D.hp, D.two_lt_n, D.n_lt_p, D.n_eq, D.liftWeight_eq,
     D.quotient.surjective, D.quotient.finrank_eq_two,
     D.nebentypus_nontrivial, D.level_is_prime, D.no_CM⟩
 
@@ -386,9 +390,9 @@ end WeightTwoLiftData
 
 /-- 论文 1444--1507 行的共同满层矩比较数据：权二提升、共同满层张量数据、
 以及被比较的 `r_0=2` 与 `r_0=n` 两项。 -/
-structure WeightTwoMomentData (k Target R : Type*) [Field k]
+structure WeightTwoMomentData (k Target Form R : Type*) [Field k]
     [AddCommGroup Target] [Module k Target] [CommRing R] where
-  lift : WeightTwoLiftData k Target
+  lift : WeightTwoLiftData k Target Form
   fullLevel : Harder.Moment.Smoothing.CommonFullLevelData R
   m_match : lift.m = fullLevel.m
   n_match : lift.n = fullLevel.n
@@ -409,22 +413,22 @@ theorem moment_tensor_sum_at_r0_two
 /-- 权二提升与指定剩余商的矩比较：把 W19 的标记点张量展开、圆分扭转与
 `WeightTwoLiftData` 的剩余商性质合并。 -/
 theorem weightTwo_lift_and_moment_comparison
-    {k Target R : Type*} [Field k] [AddCommGroup Target] [Module k Target] [CommRing R]
-    (M : WeightTwoMomentData k Target R) (ζ : Rˣ) :
+    {k Target Form R : Type*} [Field k] [AddCommGroup Target] [Module k Target] [CommRing R]
+    (M : WeightTwoMomentData k Target Form R) (ζ : Rˣ) :
     M.lift.m = M.fullLevel.m ∧ M.lift.n = M.fullLevel.n ∧
       Nat.Prime M.lift.p ∧ 2 < M.lift.n ∧ M.lift.n < M.lift.p ∧
-      M.lift.n = M.lift.m + 2 ∧ M.lift.liftExists ∧
+      M.lift.n = M.lift.m + 2 ∧ M.lift.liftWeight = 2 ∧
       Function.Surjective M.lift.quotient.momentToTarget ∧
       Module.finrank k Target = 2 ∧
       M.lift.nebentypusGenerator ^ (-(M.lift.m : ℤ)) ≠ 1 ∧
-      M.lift.levelPrime ∧ ¬ M.lift.hasCM ∧
+      M.lift.level = M.lift.p ∧ M.lift.cmConductor = none ∧
       (Polynomial.C M.fullLevel.u * Polynomial.X + Polynomial.C M.fullLevel.v) ^
           M.fullLevel.m = ∑ j : Fin (M.fullLevel.m + 1), M.fullLevel.tensorTerm j ∧
       (∑ j : Fin (M.fullLevel.m + 1), M.fullLevel.tensorAtR0Two ζ j) =
         (∑ j : Fin (M.fullLevel.m + 1), M.fullLevel.tensorAtR0N ζ j) *
           Polynomial.C (((ζ : Rˣ) : R) ^ M.fullLevel.m) := by
   refine ⟨M.m_match, M.n_match, M.lift.hp, M.lift.two_lt_n, M.lift.n_lt_p,
-    M.lift.n_eq, M.lift.lift_exists, M.lift.quotient.surjective,
+    M.lift.n_eq, M.lift.liftWeight_eq, M.lift.quotient.surjective,
     M.lift.quotient.finrank_eq_two, M.lift.nebentypus_nontrivial,
     M.lift.level_is_prime, M.lift.no_CM, M.fullLevel.tensor_expansion, ?_⟩
   exact moment_tensor_sum_at_r0_two M.fullLevel ζ
@@ -565,21 +569,21 @@ end CriticalLengthShortClass
 
 /-- 前两项（分歧重数一/Fricke 商与权二提升/矩比较）的汇合接口。 -/
 theorem ramified_lift_moment_package
-    {k V Target R : Type*} [Field k]
-    [AddCommGroup V] [Module k V] [FiniteDimensional k V]
+    {k V I Target Form R : Type*} [Field k]
+    [AddCommGroup V] [Module k V] [FiniteDimensional k V] [Group I]
     [AddCommGroup Target] [Module k Target] [CommRing R]
-    (F : FrickeHeckeSystem k V) (H : RamifiedMultiplicityOneData k V F)
-    (M : WeightTwoMomentData k Target R) (ζ : Rˣ) :
-    (Nat.Prime H.p ∧ 2 < H.n ∧ H.n < H.p ∧ H.determinant_ramified_at_p ∧
+    (F : FrickeHeckeSystem k V) (H : RamifiedMultiplicityOneData k V F I)
+    (M : WeightTwoMomentData k Target Form R) (ζ : Rˣ) :
+    (Nat.Prime H.p ∧ 2 < H.n ∧ H.n < H.p ∧ (∃ g : I, H.detChar g ≠ 1) ∧
         Module.finrank k F.eigenspace = 2 ∧
         Module.finrank k (V ⧸ F.idealImage) = 2) ∧
       (M.lift.m = M.fullLevel.m ∧ M.lift.n = M.fullLevel.n ∧
         Nat.Prime M.lift.p ∧ 2 < M.lift.n ∧ M.lift.n < M.lift.p ∧
-        M.lift.n = M.lift.m + 2 ∧ M.lift.liftExists ∧
+        M.lift.n = M.lift.m + 2 ∧ M.lift.liftWeight = 2 ∧
         Function.Surjective M.lift.quotient.momentToTarget ∧
         Module.finrank k Target = 2 ∧
         M.lift.nebentypusGenerator ^ (-(M.lift.m : ℤ)) ≠ 1 ∧
-        M.lift.levelPrime ∧ ¬ M.lift.hasCM ∧
+        M.lift.level = M.lift.p ∧ M.lift.cmConductor = none ∧
         (Polynomial.C M.fullLevel.u * Polynomial.X + Polynomial.C M.fullLevel.v) ^
             M.fullLevel.m = ∑ j : Fin (M.fullLevel.m + 1), M.fullLevel.tensorTerm j ∧
         (∑ j : Fin (M.fullLevel.m + 1), M.fullLevel.tensorAtR0Two ζ j) =
