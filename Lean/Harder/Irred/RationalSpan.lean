@@ -298,6 +298,131 @@ theorem dual_joint_kernel_eq_bot (r₁ : V →ₗ[k] W) (r₂ : U →ₗ[k] W)
     rw [Submodule.mem_bot] at hφ
     simp [hφ]
 
+/-! ### 由限制、核限制与两块分解实际证明联合核张满
+
+§6.10 的第 3 项不再把 `JointSpanFull` 只当作显式参数：紧开一次消失与五项
+正合列给出 inflation 双射，双射在两块上的限制合张；特征值分离给出两块交
+为零，配合两块分别张满的维数条件由维数公式实推合张。三种输入都是结构性
+数学条件（映射、双射、相容等式、维数等式），不含结论本身。 -/
+
+/-- 限制／核限制数据：`inf` 是五项正合列与紧开消失给出的 inflation 双射，
+    `r₁`、`r₂` 是它在两块上的限制。字段只记录映射与相容性。 -/
+structure RestrictionSpan where
+  inf : V × U →ₗ[k] W
+  r₁ : V →ₗ[k] W
+  r₂ : U →ₗ[k] W
+  hinf : Function.Bijective inf
+  r₁_eq : ∀ v, r₁ v = inf (v, 0)
+  r₂_eq : ∀ u, r₂ u = inf (0, u)
+
+namespace RestrictionSpan
+
+variable (D : RestrictionSpan (k := k) (V := V) (U := U) (W := W))
+
+/-- 两限制的和映射恰为 inflation：两块相容性的直接展开。 -/
+theorem sumMap_eq_inf (p : V × U) : sumMap D.r₁ D.r₂ p = D.inf p := by
+  change D.r₁ p.1 + D.r₂ p.2 = D.inf p
+  rw [D.r₁_eq p.1, D.r₂_eq p.2]
+  calc
+    D.inf (p.1, 0) + D.inf (0, p.2) = D.inf ((p.1, 0) + (0, p.2)) :=
+      (D.inf.map_add _ _).symm
+    _ = D.inf p := by
+      congr 1
+      cases p with
+      | mk v u => simp
+
+/-- 由 inflation 双射实得 `JointSpanFull`（任务卡第 3 项）。 -/
+theorem jointSpanFull : JointSpanFull D.r₁ D.r₂ := by
+  rw [jointSpanFull_iff_sum_surjective]
+  intro w
+  obtain ⟨p, hp⟩ := D.hinf.2 w
+  exact ⟨p, (D.sumMap_eq_inf p).trans hp⟩
+
+/-- 联合张满时的对偶分离性也被接通（不再依赖以 `h : JointSpanFull` 起手）。 -/
+theorem dual_separates {K : Type*} [AddCommGroup K] [Module k K]
+    (φ : W →ₗ[k] K) (h₁ : φ.comp D.r₁ = 0) (h₂ : φ.comp D.r₂ = 0) : φ = 0 :=
+  dual_separates_of_joint_span D.r₁ D.r₂ D.jointSpanFull φ h₁ h₂
+
+/-- 联合张满时的维数公式同样由双射数据推出。 -/
+theorem finrank_joint_span [FiniteDimensional k W] :
+    finrank k ↥(LinearMap.range D.r₁) + finrank k ↥(LinearMap.range D.r₂) -
+      finrank k ↥(LinearMap.range D.r₁ ⊓ LinearMap.range D.r₂) = finrank k W :=
+  Harder.finrank_joint_span D.r₁ D.r₂ D.jointSpanFull
+
+end RestrictionSpan
+
+/-- 由紧开一次消失与五项正合列构造限制／核限制数据：`H¹(Q,V)` 的两块分解由
+    线性等价 `e` 给出，inflation 双射由第 2 项的定理实推。 -/
+noncomputable def restrictionSpanOfFiveTerm
+    {H1Q H1G H1U : Type*} [AddCommGroup H1Q] [Module k H1Q]
+    [AddCommGroup H1G] [Module k H1G] [AddCommGroup H1U] [Module k H1U]
+    (E : FiveTermExact k H1Q H1G H1U) (hU : CompactOpenH1Vanish H1U)
+    (e : (V × U) ≃ₗ[k] H1Q) :
+    RestrictionSpan (k := k) (V := V) (U := U) (W := H1G) where
+  inf := E.inf.comp e.toLinearMap
+  r₁ := (E.inf.comp e.toLinearMap).comp (LinearMap.inl k V U)
+  r₂ := (E.inf.comp e.toLinearMap).comp (LinearMap.inr k V U)
+  hinf := by
+    have hb := E.inflation_bijective_of_compactOpen_vanish hU
+    constructor
+    · intro p q h
+      exact e.injective (hb.1 h)
+    · intro w
+      obtain ⟨q, hq⟩ := hb.2 w
+      exact ⟨e.symm q, by simpa [LinearMap.comp_apply] using hq⟩
+  r₁_eq := by intro v; rfl
+  r₂_eq := by intro u; rfl
+
+/-- 紧开消失 + 五项正合列 + 两块分解 ⇒ 有理联合核张满。 -/
+theorem jointSpanFull_of_five_term
+    {H1Q H1G H1U : Type*} [AddCommGroup H1Q] [Module k H1Q]
+    [AddCommGroup H1G] [Module k H1G] [AddCommGroup H1U] [Module k H1U]
+    (E : FiveTermExact k H1Q H1G H1U) (hU : CompactOpenH1Vanish H1U)
+    (e : (V × U) ≃ₗ[k] H1Q) :
+    JointSpanFull (restrictionSpanOfFiveTerm E hU e).r₁
+      (restrictionSpanOfFiveTerm E hU e).r₂ :=
+  (restrictionSpanOfFiveTerm E hU e).jointSpanFull
+
+/-- 两块交为零且维数相加等于全维数 ⇒ 合张为全空间（有限维维数公式）。 -/
+theorem sup_eq_top_of_disjoint_of_finrank [FiniteDimensional k W]
+    (S₁ S₂ : Submodule k W) (hdis : S₁ ⊓ S₂ = ⊥)
+    (hdim : finrank k ↥S₁ + finrank k ↥S₂ = finrank k W) :
+    S₁ ⊔ S₂ = ⊤ := by
+  have h := Submodule.finrank_sup_add_finrank_inf_eq S₁ S₂
+  have h' : finrank k ↥(S₁ ⊔ S₂) = finrank k ↥S₁ + finrank k ↥S₂ := by
+    rw [hdis] at h
+    simpa using h
+  exact Submodule.eq_top_of_finrank_eq (h'.trans hdim)
+
+/-- 第 1 项的特征值分离（交为零）+ 两块分别张满的维数条件 ⇒ 合张。 -/
+theorem sup_eq_top_of_eigenvalue_separation [FiniteDimensional k W]
+    (T : W →ₗ[k] W) {lam1 lam2 : k} (hlam : lam1 ≠ lam2)
+    (S₁ S₂ : Submodule k W)
+    (hS₁ : ∀ v ∈ S₁, T v = lam1 • v) (hS₂ : ∀ v ∈ S₂, T v = lam2 • v)
+    (hdim : finrank k ↥S₁ + finrank k ↥S₂ = finrank k W) :
+    S₁ ⊔ S₂ = ⊤ :=
+  sup_eq_top_of_disjoint_of_finrank S₁ S₂
+    (simple_blocks_no_graph T hlam S₁ S₂ hS₁ hS₂) hdim
+
+/-- 实例化到两组限制映射：第 1 项与第 3 项在此接通，`JointSpanFull` 被证明。 -/
+theorem jointSpanFull_of_eigenvalue_separation [FiniteDimensional k W]
+    (T : W →ₗ[k] W) {lam1 lam2 : k} (hlam : lam1 ≠ lam2)
+    (r₁ : V →ₗ[k] W) (r₂ : U →ₗ[k] W)
+    (hS₁ : ∀ v, T (r₁ v) = lam1 • r₁ v)
+    (hS₂ : ∀ u, T (r₂ u) = lam2 • r₂ u)
+    (hdim : finrank k ↥(LinearMap.range r₁) + finrank k ↥(LinearMap.range r₂) =
+      finrank k W) :
+    JointSpanFull r₁ r₂ := by
+  apply sup_eq_top_of_eigenvalue_separation T hlam
+    (LinearMap.range r₁) (LinearMap.range r₂)
+  · intro v hv
+    rcases hv with ⟨x, rfl⟩
+    exact hS₁ x
+  · intro u hu
+    rcases hu with ⟨x, rfl⟩
+    exact hS₂ x
+  · exact hdim
+
 end RationalJointSpan
 
 end Harder
