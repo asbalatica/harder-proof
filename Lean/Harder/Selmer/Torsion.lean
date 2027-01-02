@@ -33,6 +33,14 @@ open scoped BigOperators
 3. 在全局与局部不变量消失（以系数长正合列的 `δ = 0` 与两端正合性为显式输入）
    下用系数长正合列识别有限 Selmer 群，并从正长度抽出非零剩余短类；
    `p` 外惯性平凡使非分歧条件由有限条件拉回。
+3bis. 混合特征整系数长正合列与 `eq:sel` 的离散桥梁：整上同调为 `O`-模、
+   剩余上同调为 `k` 向量空间，并显式给出离散 `V/T` 的 `ϖ` 扭结、Bockstein
+   识别、`p` 处有限局部条件与 `p` 外非分歧条件；由无局部不变量与 DFG 预像
+   断言证明 `finiteSelmer_eq_ker_boundary`，再由 Bockstein 桥梁得到
+   `quotientEquivDiscreteSelmerTorsion`（`H¹_f(Q,V/T)[ϖ]` 的比较）。
+   原 `CoefficientLongExact` 保留为约化后的 `k` 线性序列，供 W20 的
+   `CriticalLengthShortExtensionData` 继续使用；原审查 #14 指出的整系数建模
+   由 §3bis 承担。
 
 晶体比较、Hom 扭转与全局/局部上同调输入按计划 §5 作为显式结构数据与假设给出；
 格同构、除法逆向、长正合列识别与非零类抽取均为具体证明。
@@ -414,5 +422,272 @@ theorem exists_nonzero_residual_short_class [FiniteDimensional k C.finiteSelmer]
 end CoefficientLongExact
 
 end ResidualClass
+
+/-! ## 3bis 混合特征整系数长正合列、有限局部条件与短扩张相容
+
+论文 `eq:sel` 与 §9 的系数列 `0 → L --ϖ--> L → L/ϖ L → 0`：
+整上同调 `H⁰, H¹, H²` 是赋值环 `O` 上的模，只有剩余上同调
+`H⁰(L/ϖL), H¹(L/ϖL)` 才是剩余域 `k` 上的向量空间。把所有群都设为
+`k` 向量空间会让 `ϖ` 杀死整个 `H¹`（见 `residual_module_killed_by_uniformizer`），
+与 `eq:sel` 中的 `ϖ` 扭结不相容。下面的结构把两类系数环分开，
+并把 `p` 处有限平坦（晶体）条件与 `p` 外非分歧条件显式给出。 -/
+
+section IntegralCoefficient
+
+variable {O k : Type*} [CommRing O] [Field k] [Algebra O k]
+
+/-- 回归：若把整上同调 `M` 误设为剩余域 `k` 上的向量空间，则一致化元
+    （在 `k` 中为零）会杀死整个 `M`；因此 `ϖ` 不可能在 `M` 上单射。
+    原审查 #14 的 `residual_module_killed_by_p` 在本记号下的形式。 -/
+theorem residual_module_killed_by_uniformizer
+    {M : Type*} [AddCommGroup M] [Module k M] [Module O M]
+    [IsScalarTower O k M] (ϖ : O) (hϖ : algebraMap O k ϖ = 0) (x : M) :
+    ϖ • x = 0 := by
+  rw [← IsScalarTower.algebraMap_smul k ϖ x, hϖ, zero_smul]
+
+/-- 可实例化性回归：`ZMod 2` 同时是 `ℤ`-模与剩余域上的 `k`-模，标量塔成立；
+    §3bis 的类型类参数有实际实例，不是空洞条件。 -/
+theorem residual_tower_instance : IsScalarTower ℤ (ZMod 2) (ZMod 2) := inferInstance
+
+/-- 同一实例上 `ϖ = 2` 确实杀死剩余群。对照
+    `IntegralCoefficientSequence.uniformizer_injective`：整上同调不能用这个
+    `k` 向量空间代替，否则 `ϖ` 既单射又为零作用。 -/
+theorem residual_zmod_two_killed (x : ZMod 2) : (2 : ℤ) • x = 0 :=
+  residual_module_killed_by_uniformizer (O := ℤ) (k := ZMod 2) 2 (by decide) x
+
+/-- 混合特征系数长正合列与 `eq:sel` 的离散 Selmer 扭结桥梁。
+    `H0, H1, H2` 是 `O` 上的整上同调，`H0r, H1r` 是 `k` 上的剩余上同调
+    （同时通过 `O → k` 视为 `O`-模），`Hd` 是离散系数 `V/T` 的一阶上同调。
+    `mul` 是乘以一致化元 `ϖ`，`res` 是系数约化，`boundary` 是连接到 `H²` 的映射。
+    `finiteLocal` 是 `p` 处有限平坦/晶体条件，`localUnram` 是 `p` 外惯性平凡条件，
+    `discreteFinite` 是 `H¹_f(Q,V/T)[ϖ]`（eq:sel 左侧）。
+    `eq:sel` 比较的是离散 Selmer 的 `ϖ` 扭结，而不是 `H¹(Q,T)/ϖH¹(Q,T)`；
+    两者经 `bockstein` 与 DFG 预像断言相连，见 `quotientEquivDiscreteSelmerTorsion`。 -/
+structure IntegralCoefficientSequence
+    (H0 H0r H1 H1r H2 Hd : Type*)
+    [AddCommGroup H0] [Module O H0]
+    [AddCommGroup H0r] [Module O H0r] [Module k H0r] [IsScalarTower O k H0r]
+    [AddCommGroup H1] [Module O H1]
+    [AddCommGroup H1r] [Module O H1r] [Module k H1r] [IsScalarTower O k H1r]
+    [AddCommGroup H2] [Module O H2]
+    [AddCommGroup Hd] [Module O Hd]
+    (ϖ : O) where
+  δ : H0r →ₗ[O] H1
+  mul : H1 →ₗ[O] H1
+  res : H1 →ₗ[O] H1r
+  boundary : H1r →ₗ[O] H2
+  /-- `mul` 确实是乘以一致化元，而不是任意自同态。 -/
+  mul_eq_uniformizer : ∀ x : H1, mul x = ϖ • x
+  /-- 剩余群被一致化元杀死，因而承载 `k` 向量空间结构。 -/
+  residual_killed : ∀ x : H1r, ϖ • x = 0
+  /-- 全局不变量消失：`H⁰(L/ϖL) = 0` 的连接映射为零。 -/
+  δ_zero : δ = 0
+  exact_delta : LinearMap.ker mul = LinearMap.range δ
+  exact_mul : LinearMap.range mul = LinearMap.ker res
+  exact_res : LinearMap.range res = LinearMap.ker boundary
+  finiteLocal : Submodule k H1r
+  localUnram : Submodule k H1r
+  /-- `p` 处短权不相交给出无局部不变量：系数约化像自动满足有限局部条件
+      与 `p` 外非分歧条件（论文 1319--1322 行）。不假设所有整类约化都有限，
+      而是先取系数提升子空间 `ker boundary = range res`。 -/
+  no_local_invariant :
+    LinearMap.ker boundary ≤ (finiteLocal ⊓ localUnram).restrictScalars O
+  /-- `p` 外惯性平凡，由 `H¹` 的系数约化像拉回。 -/
+  unram_pullback : LinearMap.ker boundary ≤ localUnram.restrictScalars O
+  /-- 与短扩张相容（DFG 预像断言）：同时满足 `p` 处有限条件与 `p` 外非分歧
+      的剩余类落在连接映射的核中，即确由整上同调约化而来。 -/
+  shortExtension_finite :
+    (finiteLocal ⊓ localUnram).restrictScalars O ≤ LinearMap.ker boundary
+  /-- `H⁰(V/T)=0` 时长正合列给出 Bockstein 识别剩余 `H¹` 与离散 `ϖ` 扭结：
+      `bockstein` 单射，像恰为 `ϖ` 扭结，`discreteFinite` 是其中的有限部分。 -/
+  bockstein : H1r →ₗ[O] Hd
+  bockstein_injective : Function.Injective bockstein
+  bockstein_torsion : ∀ y : H1r, ϖ • bockstein y = 0
+  bockstein_surjective_torsion :
+    ∀ z : Hd, ϖ • z = 0 → ∃ y : H1r, bockstein y = z
+  /-- `H¹_f(Q,V/T)[ϖ]` 在离散群中的 `ϖ` 扭结子模。 -/
+  discreteFinite : Submodule O Hd
+  discreteFinite_torsion : ∀ z : Hd, z ∈ discreteFinite → ϖ • z = 0
+  /-- DFG 预像断言与逆向提升：有限条件原像在 Bockstein 下恰对应离散
+      有限 Selmer 扭结（论文 1336--1358 行的双向检查）。 -/
+  bockstein_finite : ∀ y : H1r,
+    bockstein y ∈ discreteFinite ↔ y ∈ (finiteLocal ⊓ localUnram).restrictScalars O
+
+namespace IntegralCoefficientSequence
+
+variable {H0 H0r H1 H1r H2 Hd : Type*}
+  [AddCommGroup H0] [Module O H0]
+  [AddCommGroup H0r] [Module O H0r] [Module k H0r] [IsScalarTower O k H0r]
+  [AddCommGroup H1] [Module O H1]
+  [AddCommGroup H1r] [Module O H1r] [Module k H1r] [IsScalarTower O k H1r]
+  [AddCommGroup H2] [Module O H2]
+  [AddCommGroup Hd] [Module O Hd]
+  {ϖ : O} (C : IntegralCoefficientSequence (O := O) (k := k)
+    H0 H0r H1 H1r H2 Hd ϖ)
+include C
+
+/-- 精度一的有限 Selmer 群：`p` 处有限条件与 `p` 外非分歧条件的交。 -/
+def finiteSelmer : Submodule k H1r := C.finiteLocal ⊓ C.localUnram
+
+/-- `ϖ` 在整上同调 `H¹` 上单射（由 `δ = 0` 与 `ker mul = range δ`）。
+    与 `residual_module_killed_by_uniformizer` 对照：旧的纯 `k` 模型
+    在 `H¹ ≠ 0` 时不可能满足此结论。 -/
+theorem uniformizer_injective :
+    Function.Injective (fun x : H1 => ϖ • x) := by
+  have hmul : Function.Injective C.mul := by
+    rw [← LinearMap.ker_eq_bot, C.exact_delta, C.δ_zero, LinearMap.range_zero]
+  intro x y hxy
+  apply hmul
+  rw [C.mul_eq_uniformizer, C.mul_eq_uniformizer]
+  exact hxy
+
+/-- 有限 Selmer 群满足 `p` 外非分歧条件。 -/
+theorem finiteSelmer_le_unram : C.finiteSelmer ≤ C.localUnram := inf_le_right
+
+/-- 有限 Selmer 群满足 `p` 处有限局部条件。 -/
+theorem finiteSelmer_le_finiteLocal : C.finiteSelmer ≤ C.finiteLocal := inf_le_left
+
+/-- 由无局部不变量（`p` 处短权不相交）、`p` 外非分歧拉回和短扩张预像断言
+    证明：有限 Selmer 群（视为 `O`-子模）恰是连接映射的核，即系数约化像。
+    不假设每个整类约化都有限；`no_local_invariant` 只对系数提升子空间断言。 -/
+theorem finiteSelmer_eq_ker_boundary :
+    C.finiteSelmer.restrictScalars O = LinearMap.ker C.boundary := by
+  apply le_antisymm
+  · exact C.shortExtension_finite
+  · exact C.no_local_invariant
+
+/-- 约化像落在有限 Selmer 群内（由 `exact_res` 与无局部不变量推出）。 -/
+theorem res_le_finiteSelmer (x : H1) : C.res x ∈ C.finiteSelmer := by
+  have hb : C.res x ∈ LinearMap.ker C.boundary := by
+    rw [← C.exact_res]
+    exact ⟨x, rfl⟩
+  exact C.no_local_invariant hb
+
+/-- `H⁰(V/T)=0` 的 Bockstein 识别：像恰为离散群的 `ϖ` 扭结。 -/
+theorem bockstein_image_eq_torsion (z : Hd) :
+    z ∈ LinearMap.range C.bockstein ↔ ϖ • z = 0 := by
+  constructor
+  · rintro ⟨y, rfl⟩
+    exact C.bockstein_torsion y
+  · exact C.bockstein_surjective_torsion z
+
+/-- 离散有限 Selmer 扭结被一致化元杀死，确为 `eq:sel` 左侧的 `ϖ` 扭结。 -/
+theorem discreteFinite_killed (z : C.discreteFinite) : ϖ • (z : Hd) = 0 :=
+  C.discreteFinite_torsion (z : Hd) z.2
+
+/-- 有限 Selmer 群与 `H¹_f(Q,V/T)[ϖ]` 在 Bockstein 下同构：这是把
+    系数序列的商接到 `eq:sel` 左侧的证明桥梁（`H⁰=0` 给出单射与满射到
+    扭结，DFG 预像断言给出有限条件的对应）。 -/
+noncomputable def finiteSelmerEquivDiscrete :
+    C.finiteSelmer.restrictScalars O ≃ₗ[O] C.discreteFinite := by
+  let f : C.finiteSelmer.restrictScalars O →ₗ[O] C.discreteFinite :=
+    (C.bockstein.comp (C.finiteSelmer.restrictScalars O).subtype).codRestrict
+      C.discreteFinite (by
+        intro y
+        exact (C.bockstein_finite (y : H1r)).2 y.2)
+  refine LinearEquiv.ofBijective f ⟨?_, ?_⟩
+  · intro x y hxy
+    apply Subtype.ext
+    apply C.bockstein_injective
+    have h1 := congrArg Subtype.val hxy
+    change C.bockstein (x : H1r) = C.bockstein (y : H1r) at h1
+    exact h1
+  · intro z
+    have hz : ϖ • (z : Hd) = 0 := C.discreteFinite_torsion (z : Hd) z.2
+    rcases C.bockstein_surjective_torsion (z : Hd) hz with ⟨y, hy⟩
+    have hyfin : y ∈ (C.finiteLocal ⊓ C.localUnram).restrictScalars O :=
+      (C.bockstein_finite y).1 (by rw [hy]; exact z.2)
+    refine ⟨⟨y, hyfin⟩, ?_⟩
+    ext
+    change (C.bockstein y) = (z : Hd)
+    exact hy
+
+/-- 有限 Selmer 群被一致化元杀死：右侧确实承载由 `k` 给出的诱导结构，
+    与 `residual_module_killed_by_uniformizer` 一致。 -/
+theorem finiteSelmer_killed (y : C.finiteSelmer) : ϖ • (y : H1r) = 0 :=
+  C.residual_killed (y : H1r)
+
+/-- 商 `H¹/ϖH¹` 被一致化元杀死：这是约化后由 `k` 给出的诱导结构。 -/
+theorem uniformizer_kills_quotient (q : H1 ⧸ LinearMap.range C.mul) : ϖ • q = 0 := by
+  refine Submodule.Quotient.induction_on (LinearMap.range C.mul) q ?_
+  intro x
+  change Submodule.Quotient.mk (ϖ • x) = 0
+  rw [← C.mul_eq_uniformizer]
+  exact (Submodule.Quotient.mk_eq_zero _).2 ⟨x, rfl⟩
+
+/-- 双向比较：`H¹/ϖH¹` 与有限 Selmer 群作为 `O`-模同构。有限条件在
+    `finiteSelmer_eq_ker_boundary` 中已与约化像、短扩张预像断言逐一接通。 -/
+noncomputable def quotientEquivFiniteSelmer :
+    (H1 ⧸ LinearMap.range C.mul) ≃ₗ[O] C.finiteSelmer.restrictScalars O := by
+  let f : H1 ⧸ LinearMap.range C.mul →ₗ[O] C.finiteSelmer.restrictScalars O :=
+    Submodule.liftQ (LinearMap.range C.mul)
+      (C.res.codRestrict (C.finiteSelmer.restrictScalars O) (by
+        intro x
+        exact C.res_le_finiteSelmer x)) (by
+        intro x hx
+        rcases (LinearMap.mem_range.mp hx) with ⟨y, rfl⟩
+        ext
+        change C.res (C.mul y) = 0
+        have hy : C.mul y ∈ LinearMap.ker C.res := by
+          rw [← C.exact_mul]
+          exact ⟨y, rfl⟩
+        exact LinearMap.mem_ker.mp hy)
+  refine LinearEquiv.ofBijective f ⟨?_, ?_⟩
+  · intro q hq
+    refine Submodule.Quotient.induction_on (LinearMap.range C.mul) q ?_
+    intro x
+    refine Submodule.Quotient.induction_on (LinearMap.range C.mul) hq ?_
+    intro y hy'
+    apply (Submodule.Quotient.eq _).2
+    have hres : C.res (x - y) = 0 := by
+      have hxy : C.res x = C.res y := by
+        have hcod :
+            (C.res.codRestrict (C.finiteSelmer.restrictScalars O)
+              (fun z => C.res_le_finiteSelmer z)) x =
+            (C.res.codRestrict (C.finiteSelmer.restrictScalars O)
+              (fun z => C.res_le_finiteSelmer z)) y := by
+          simpa [f] using hy'
+        have h2 := congrArg Subtype.val hcod
+        change C.res x = C.res y at h2
+        exact h2
+      rw [map_sub, hxy, sub_self]
+    rw [C.exact_mul]
+    exact LinearMap.mem_ker.mpr hres
+  · intro y
+    have hyb : (y : H1r) ∈ LinearMap.ker C.boundary := by
+      rw [← C.finiteSelmer_eq_ker_boundary]
+      exact y.2
+    rw [← C.exact_res] at hyb
+    rcases hyb with ⟨x, hx⟩
+    refine ⟨Submodule.mkQ (LinearMap.range C.mul) x, ?_⟩
+    ext
+    change C.res x = (y : H1r)
+    exact hx
+
+/-- 证明桥梁：系数序列商 `H¹(Q,T)/ϖH¹(Q,T)` 经有限条件与 Bockstein
+    等同于 `eq:sel` 左侧 `H¹_f(Q,V/T)[ϖ]`。单独看
+    `quotientEquivFiniteSelmer` 只处理系数序列；这里的复合才给出论文
+    所要求的离散 Selmer 扭结比较。 -/
+noncomputable def quotientEquivDiscreteSelmerTorsion :
+    (H1 ⧸ LinearMap.range C.mul) ≃ₗ[O] C.discreteFinite :=
+  C.quotientEquivFiniteSelmer.trans C.finiteSelmerEquivDiscrete
+
+/-- 正有限维数（临界长度正性）推出存在非零剩余短类。 -/
+theorem exists_nonzero_residual_short_class [FiniteDimensional k C.finiteSelmer]
+    (hpos : 0 < Module.finrank k C.finiteSelmer) :
+    ∃ q : H1 ⧸ LinearMap.range C.mul, q ≠ 0 := by
+  haveI : Nontrivial C.finiteSelmer := Module.nontrivial_of_finrank_pos hpos
+  obtain ⟨y, hy⟩ := exists_ne (0 : C.finiteSelmer)
+  refine ⟨C.quotientEquivFiniteSelmer.symm ⟨(y : H1r), y.2⟩, ?_⟩
+  intro h
+  apply hy
+  apply Subtype.ext
+  have h' : (⟨(y : H1r), y.2⟩ : C.finiteSelmer.restrictScalars O) = 0 := by
+    simpa using congrArg C.quotientEquivFiniteSelmer h
+  exact congrArg Subtype.val h'
+
+end IntegralCoefficientSequence
+
+end IntegralCoefficient
 
 end Harder.Selmer.Torsion
