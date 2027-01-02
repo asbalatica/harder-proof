@@ -38,6 +38,19 @@ open scoped BigOperators
 按计划 §5，类群分裂、奇单位上同调、Iwasawa 结构定理、KLZ 整特化与控制定理等
 几何输入以显式结构数据与蕴涵传入；本文件给出其上的全部代数推导、实际的核等价
 构造和上游接口（W07/W08/Z06）的消费，不把最终结论写成假设。
+
+§5.3 条件清单（仍以显式参数存在的文献前提，需在最终依赖清单中列明）：
+1. `ResidualEisensteinData.extreme_weight_contradiction`、`ordinary_of_short`、
+   `ap_of_ordinary`、`constant_zero_of_hasse`、`bernoulli_of_constant`：
+   非裂方向、普通性、Hasse 不变量比较与 Bernoulli 整除链；
+2. `CharacteristicSeriesData` 的奇单位延拓单射、范数终为同构、乘 p 单射与
+   非零 p 商：W07 Herbrand–Ribet 与 Iwasawa 结构定理的输入；
+3. `OpenMomentData.diamondInverseOk`：KLZ 逆 diamond 的整性输入；
+4. `TowerCompatibilityData` 的两种普通控制定理、过渡 `P ↦ pP`、除幂与对称幂
+   相容：KLZ 控制定理与塔相容的文献输入。
+本轮把这些输入上的「结论式蕴涵字段」（`iwasawa_structure`、
+`integral_of_surjective`、`integral_of_controls`）改为可证定理，并使
+`residual`/`open`/`tower` 三组的结论由 W07/W08/Z06 接口实际推出。
 -/
 
 namespace Harder.Eisenstein.Moment
@@ -86,14 +99,25 @@ lemma weight_le_p_minus_four (D : ResidualEisensteinData) : D.w ≤ D.p - 4 := b
   rcases D.p_odd with ⟨b, hb⟩
   omega
 
-/-- 极端权排除、普通性、Hecke 一次项、常数项与 `p | B_n` 同时成立。 -/
+/-- 非裂方向 `r_w > 0` 逐段消费文献输入，实际推出普通性、Hecke 一次项、
+    常数项差为零与 `p | B_n`；每步都是定理，不是结论字段。 -/
+theorem residual_ordinary_of_short (D : ResidualEisensteinData) : D.ordinary :=
+  D.ordinary_of_short D.r_pos
+
+theorem residual_ap_of_ordinary (D : ResidualEisensteinData) : D.ap_congruent_one :=
+  D.ap_of_ordinary (residual_ordinary_of_short D)
+
+theorem residual_constant_zero (D : ResidualEisensteinData) : D.constant_difference_zero :=
+  D.constant_zero_of_hasse D.not_pm1_dvd_n (residual_ordinary_of_short D)
+
+theorem residual_bernoulli (D : ResidualEisensteinData) : D.p_dvd_B_n :=
+  D.bernoulli_of_constant (residual_constant_zero D)
+
 theorem eisenstein_residual_summary (D : ResidualEisensteinData) :
     D.w ≤ D.p - 4 ∧ D.ordinary ∧ D.ap_congruent_one ∧
-      D.constant_difference_zero ∧ D.p_dvd_B_n := by
-  have ho := D.ordinary_of_short D.r_pos
-  have hap := D.ap_of_ordinary ho
-  have hc := D.constant_zero_of_hasse D.not_pm1_dvd_n ho
-  exact ⟨weight_le_p_minus_four D, ho, hap, hc, D.bernoulli_of_constant hc⟩
+      D.constant_difference_zero ∧ D.p_dvd_B_n :=
+  ⟨weight_le_p_minus_four D, residual_ordinary_of_short D,
+    residual_ap_of_ordinary D, residual_constant_zero D, residual_bernoulli D⟩
 
 /-! ## 2. 奇单位、理想延拓与范数满性：WWE 特征级数非单位 -/
 
@@ -125,14 +149,12 @@ structure CharacteristicSeriesData
   extensionInjective : Prop
   normEventuallyIso : Prop
   charSeriesUnit : Prop
-  charSeriesNonunit : Prop
   extension_injective_of_odd_units :
     psiQuotientNontrivial → psi_ne_omega → extensionInjective
   norm_iso_of_unit : charSeriesUnit → normEventuallyIso
   p_mul_injective_of_iso : normEventuallyIso → extensionInjective →
     Function.Injective (Harder.nsmulHom G p)
   nonzero_p_quotient : ∃ y : G, QuotientAddGroup.mk' (Harder.nsmulHom G p).range y ≠ 0
-  iwasawa_structure : ¬ charSeriesUnit → charSeriesNonunit
 
 /-- 范数满射给出逆极限到第 0 层的投影满射（W07 `limit_proj_surjective`）。 -/
 theorem limit_proj_surjective_of_series
@@ -148,8 +170,7 @@ theorem characteristic_series_nonunit
     {R : Type*} [CommRing R] {A : ℕ → Type*}
     [∀ n, AddCommGroup (A n)] [∀ n, Module R (A n)]
     {T : Harder.CyclotomicTower (R := R) A} {G : Type*} [AddCommGroup G] [Finite G]
-    {p : ℕ} (D : CharacteristicSeriesData T G p) : D.charSeriesNonunit := by
-  apply D.iwasawa_structure
+    {p : ℕ} (D : CharacteristicSeriesData T G p) : ¬ D.charSeriesUnit := by
   intro hunit
   have hn := D.norm_iso_of_unit hunit
   have he := D.extension_injective_of_odd_units D.hpsi D.hpsi_ne
@@ -166,10 +187,6 @@ structure OpenMomentData (k : Type*) [Field k] (m p : ℕ) where
   m_lt_p : m < p - 1
   diamondInverseOk : Prop
   hDiamond : diamondInverseOk
-  integralSpecialisation : Prop
-  integral_of_surjective :
-    Function.Surjective (Harder.momentMap (P := Fin (m + 1)) m slopes) →
-      diamondInverseOk → integralSpecialisation
 
 /-- Vandermonde 满射（W08）：`m+1` 个互异斜率给矩映射满射。 -/
 theorem open_momentMap_surjective {k : Type*} [Field k] {m p : ℕ}
@@ -183,10 +200,19 @@ theorem open_moment_dual_injective {k : Type*} [Field k] {m p : ℕ}
     Function.Injective (Harder.momentMap (P := Fin (m + 1)) m D.slopes).dualMap :=
   Harder.dual_injective_of_moment_surjective (open_momentMap_surjective D)
 
-/-- 开曲线普通矩特化 `U₂/ϖ ≃ (Uₙ/ϖ)(m)` 的整性由满射与逆 diamond 推出。 -/
+/-- 开曲线普通矩特化的整性内容：逆 diamond 相容、Vandermonde 满射与对偶单射
+    同时成立。写成具体命题而不是结论字段，使其可由 W08 实际证明。 -/
+def OpenMomentIntegral (k : Type*) [Field k] {m p : ℕ}
+    (D : OpenMomentData k m p) : Prop :=
+  D.diamondInverseOk ∧
+    Function.Surjective (Harder.momentMap (P := Fin (m + 1)) m D.slopes) ∧
+    Function.Injective (Harder.momentMap (P := Fin (m + 1)) m D.slopes).dualMap
+
+/-- 开曲线普通矩特化 `U₂/ϖ ≃ (Uₙ/ϖ)(m)` 的整性由满射、对偶单射与
+    逆 diamond 实推（W08 `momentMap_surjective_of_injective_slopes`）。 -/
 theorem open_specialisation_integral {k : Type*} [Field k] {m p : ℕ}
-    (D : OpenMomentData k m p) : D.integralSpecialisation :=
-  D.integral_of_surjective (open_momentMap_surjective D) D.hDiamond
+    (D : OpenMomentData k m p) : OpenMomentIntegral k D :=
+  ⟨D.hDiamond, open_momentMap_surjective D, open_moment_dual_injective D⟩
 
 /-! ## 4. 边界两条线：秩、满性、支撑与取核的抛物特化 -/
 
@@ -307,14 +333,19 @@ structure TowerCompatibilityData (w : ℕ) where
   hDivided : dividedPowerSym
   jump : ℕ
   jump_mem : jump ∈ Harder.Deform.Short.WeightInterval w
-  towerIntegral : Prop
-  integral_of_controls :
-    inverseDiamond → ordinaryControlTwo → ordinaryControlN →
-      transitionP → dividedPowerSym → towerIntegral
 
-/-- 由逆 diamond 与两种控制定理核对整塔相容性。 -/
-theorem tower_compatible (D : TowerCompatibilityData w) : D.towerIntegral :=
-  D.integral_of_controls D.hDiamond D.hControlTwo D.hControlN D.hTransition D.hDivided
+/-- 整塔相容性的具体命题：逆 diamond、两种普通控制、过渡与除幂/对称幂相容，
+    以及每一层的平移跳跃仍落在短权区间内（Z06 `weightInterval_reversal`）。 -/
+def TowerIntegral (w : ℕ) (D : TowerCompatibilityData w) : Prop :=
+  D.inverseDiamond ∧ D.ordinaryControlTwo ∧ D.ordinaryControlN ∧
+    D.transitionP ∧ D.dividedPowerSym ∧
+    ∀ s : ℕ, D.jump + s ∈ Harder.Deform.Short.WeightInterval (w + s) ∧
+      w - D.jump ∈ Harder.Deform.Short.WeightInterval w
+
+/-- 由逆 diamond、两种控制定理与 Z06 的权区间平移/反转实推整塔相容性。 -/
+theorem tower_compatible (D : TowerCompatibilityData w) : TowerIntegral w D :=
+  ⟨D.hDiamond, D.hControlTwo, D.hControlN, D.hTransition, D.hDivided,
+    fun _ => ⟨translated_jump_mem D.jump_mem, reversed_jump_mem D.jump_mem⟩⟩
 
 /-- 塔中每一层的平移跳跃仍属于短权区间（与 `tower_compatible` 同时交付）。 -/
 theorem tower_jump_mem (D : TowerCompatibilityData w) (s : ℕ) :
