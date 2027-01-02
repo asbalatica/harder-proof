@@ -298,30 +298,30 @@ theorem residue_char_p (W : CongruenceWitness O κ Form) : (W.p : κ) = 0 := by
   rw [← W.ker_eq, RingHom.mem_ker] at h
   simpa using h
 
-/-- 全素数同余（量词顺序 `∃ W, W.p = p ∧ ∀ ℓ, ...`，`spinL` 固定在外部）。 -/
+/-- 全素数同余（量词顺序 `∃ W, W.p = p ∧ ∀ ℓ, ℓ.Prime → ...`，`spinL` 固定在外部）。 -/
 def AllPrimes (spinL : SpinModel κ Form) (p : ℕ) : Prop :=
-  ∃ W : CongruenceWitness O κ Form, W.p = p ∧ ∀ ℓ : ℕ, W.SpinCongruent spinL ℓ
+  ∃ W : CongruenceWitness O κ Form, W.p = p ∧ ∀ ℓ : ℕ, ℓ.Prime → W.SpinCongruent spinL ℓ
 
-/-- 域外同余：只要求 `ℓ ≠ p`，与全素数同余共用同一个见证与同一个 `spinL`。 -/
+/-- 域外同余：只要求素数 `ℓ ≠ p`，与全素数同余共用同一个见证与同一个 `spinL`。 -/
 def Away (spinL : SpinModel κ Form) (p : ℕ) : Prop :=
   ∃ W : CongruenceWitness O κ Form, W.p = p ∧
-    ∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent spinL ℓ
+    ∀ ℓ : ℕ, ℓ.Prime → ℓ ≠ p → W.SpinCongruent spinL ℓ
 
-/-- 遗忘映射：`∀ ℓ` 的同余直接给出 `∀ ℓ ≠ p` 的同余，见证 `(F, 𝔓)` 不变。 -/
+/-- 遗忘映射：`∀ ℓ`（素数）的同余直接给出 `∀ ℓ ≠ p`（素数）的同余，见证 `(F, 𝔓)` 不变。 -/
 theorem forget_all_primes {p : ℕ} {spinL : SpinModel κ Form}
     (h : AllPrimes (O := O) (κ := κ) (Form := Form) spinL p) :
     Away (O := O) (κ := κ) (Form := Form) spinL p := by
   rcases h with ⟨W, hWp, hℓ⟩
-  exact ⟨W, hWp, fun ℓ _ => hℓ ℓ⟩
+  exact ⟨W, hWp, fun ℓ hprime _ => hℓ ℓ hprime⟩
 
 /-- 遗忘映射保留见证的强形式：同时输出全素数与域外同余。 -/
 theorem forget_all_primes_same_witness {p : ℕ} {spinL : SpinModel κ Form}
     (h : AllPrimes (O := O) (κ := κ) (Form := Form) spinL p) :
     ∃ W : CongruenceWitness O κ Form, W.p = p ∧
-      (∀ ℓ : ℕ, W.SpinCongruent spinL ℓ) ∧
-      (∀ ℓ : ℕ, ℓ ≠ p → W.SpinCongruent spinL ℓ) := by
+      (∀ ℓ : ℕ, ℓ.Prime → W.SpinCongruent spinL ℓ) ∧
+      (∀ ℓ : ℕ, ℓ.Prime → ℓ ≠ p → W.SpinCongruent spinL ℓ) := by
   rcases h with ⟨W, hWp, hℓ⟩
-  exact ⟨W, hWp, hℓ, fun ℓ _ => hℓ ℓ⟩
+  exact ⟨W, hWp, hℓ, fun ℓ hprime _ => hℓ ℓ hprime⟩
 
 /-- 由全素数同余取一次项，得推论 1.2 的 Hecke 特征值同余。 -/
 theorem coeff_one_eq (W : CongruenceWitness O κ Form) (spinL : SpinModel κ Form)
